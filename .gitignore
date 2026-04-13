@@ -1,0 +1,10 @@
+.vscode
+*.o
+*.so
+*.log
+output/
+util/
+*.d
+test/googletest*
+test/test_tool_bins/
+*.zip
