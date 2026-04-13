@@ -1,0 +1,89 @@
+#
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+# 
+#    http://www.apache.org/licenses/LICENSE-2.0
+# 
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# --------------------------------------------------------------------
+# cmake options
+# --------------------------------------------------------------------
+set(CMAKE_VERBOSE_MAKEFILE                                          OFF)
+
+set(CMAKE_SKIP_RPATH TRUE)
+
+set(BISHENG_COMPILER "$ENV{IS_BISHENG}")
+
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    list(APPEND CFLAGS "-Wno-unused-command-line-argument")
+    list(APPEND CFLAGS "-DCOMPILER=\"BISHENG\"")
+    if(CMAKE_C_COMPILER_VERSION VERSION_GREATER "12.0.0" OR CMAKE_C_COMPILER_VERSION VERSION_EQUAL "12.0.0")
+        list(APPEND CFLAGS "-Xclang" "-fexperimental-strict-floating-point")
+        list(APPEND CFLAGS "-Wno-unused-command-line-argument" "-mllvm" "-disable-machine-sink")
+    endif()
+endif()
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    list(APPEND MATH_CFLAGS "-fexcess-precision=standard")
+    list(APPEND CFLAGS "-DCOMPILER=\"GCC\"")
+endif()
+
+execute_process(COMMAND ${CMAKE_C_COMPILER} -dumpversion  OUTPUT_VARIABLE C_VERSION)
+
+list(APPEND CFLAGS "-fPIC" "-pipe" "-D_FORTIFY_SOURCE=2" "-O2" "-Wall" "-Wextra" "-funroll-loops" "-DNDEBUG" "-Wno-missing-braces")
+
+set(LINK_CFLAGS "-s -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack" )
+
+set(KSL_VERSION $ENV{KSL_VERSION})
+if ("$ENV{KSL_VERSION}" STREQUAL "")
+set(KSL_VERSION "1.0.0")
+endif()
+
+set(KSL_PRODUCT_VERSION $ENV{KSL_PRODUCT_VERSION})
+if ("$ENV{KSL_PRODUCT_VERSION}" STREQUAL "")
+set(KSL_PRODUCT_VERSION "23.0.RC2")
+endif()
+
+set(KSL_COMPONENT $ENV{KSL_COMPONENT})
+if ("$ENV{KSL_COMPONENT}" STREQUAL "")
+set(KSL_COMPONENT "BoostKit-ksl")
+endif()
+
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DKSL_VERSION=\\\"${KSL_VERSION}\\\"")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DKSL_PRODUCT_VERSION=\\\"${KSL_PRODUCT_VERSION}\\\"")
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DKSL_COMPONENT=\\\"${KSL_COMPONENT}\\\"")
+
+set(KSL_CPU_LIMIT 1)
+if ("$ENV{KSL_INFO_CPU_LIMIT}" STREQUAL "N")
+    set(KSL_CPU_LIMIT 0)
+endif()
+set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DKSL_CPU_LIMIT=${KSL_CPU_LIMIT}")
+
+list(APPEND MATH_CFLAGS "-fstack-protector-all" "-ffp-contract=fast" "-fno-math-errno")
+
+if ("$ENV{KSL_TARGET_AVX2NEON}" STREQUAL "N")
+    set(TARGET_AVX2NEON 0)
+endif()
+
+if ("$ENV{KSL_TARGET_AVX2SVE}" STREQUAL "N")
+    set(TARGET_AVX2SVE 0)
+endif()
+
+if ("$ENV{KSL_TARGET_AVX2SVE512}" STREQUAL "N")
+    set(TARGET_AVX2SVE512 0)
+endif()
+
+if(TARGET_AVX2NEON AND NOT TARGET_AVX2SVE)
+    list(APPEND CFLAGS "-march=armv8.3-a+crc+crypto+fp16+simd")
+elseif(TARGET_AVX2SVE AND NOT TARGET_AVX2SVE512)
+    list(APPEND CFLAGS "-march=armv8.3-a+sve+f64mm+crc+crypto+bf16+fp16+i8mm+simd" "-msve-vector-bits=256")
+else()
+    list(APPEND CFLAGS "-march=armv8.3-a+sve+sve2+f64mm+bf16+i8mm+fp16+sve2-aes" "-msve-vector-bits=512")
+endif()

@@ -1,0 +1,4238 @@
+/* Copyright 2026 Huawei Technologies Co., Ltd.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining
+ * a copy of this software and associated documentation files (the “Software”),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the Software
+ * is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included
+ * in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS
+ * OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+ * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+#include "avxcommon.h"
+#include "avx2neon_common.h"
+
+void _wrussq(__int64 val, void *p)
+{
+    *((__int64 *)p) = val;
+}
+
+void _wrussd(__int32 val, void *p)
+{
+    *((__int32 *)p) = val;
+}
+
+void _wrssq(__int64 val, void *p)
+{
+    *((__int64 *)p) = val;
+}
+
+void _wrssd(__int32 val, void *p)
+{
+    *((__int32 *)p) = val;
+}
+
+void _mm512_storenrngo_ps(void *mt, __m512 v)
+{
+    vst1q_f32((float32_t *)mt, v.vect_f32[0]);
+    vst1q_f32((float32_t *)mt + 0x4, v.vect_f32[1]);
+    vst1q_f32((float32_t *)mt + 0x8, v.vect_f32[0x2]);
+    vst1q_f32((float32_t *)mt + 0xC, v.vect_f32[0x3]);
+}
+
+void _mm512_storenrngo_pd(void *mt, __m512d v)
+{
+    vst1q_f64((float64_t *)mt, v.vect_f64[0]);
+    vst1q_f64((float64_t *)mt + 0x2, v.vect_f64[1]);
+    vst1q_f64((float64_t *)mt + 0x4, v.vect_f64[0x2]);
+    vst1q_f64((float64_t *)mt + 0x6, v.vect_f64[0x3]);
+}
+
+void _mm512_storenr_ps(void *mt, __m512 v)
+{
+    vst1q_f32((float32_t *)mt, v.vect_f32[0]);
+    vst1q_f32((float32_t *)mt + 0x4, v.vect_f32[1]);
+    vst1q_f32((float32_t *)mt + 0x8, v.vect_f32[0x2]);
+    vst1q_f32((float32_t *)mt + 0xC, v.vect_f32[0x3]);
+}
+
+void _mm512_storenr_pd(void *mt, __m512d v)
+{
+    vst1q_f64((float64_t *)mt, v.vect_f64[0]);
+    vst1q_f64((float64_t *)mt + 0x2, v.vect_f64[1]);
+    vst1q_f64((float64_t *)mt + 0x4, v.vect_f64[0x2]);
+    vst1q_f64((float64_t *)mt + 0x6, v.vect_f64[0x3]);
+}
+
+void _mm_clevict(const void *p, int level)
+{
+    (void)level;
+    __asm__ __volatile__("mov x0, %[a]	\n\t"
+        "DC CIVAC, x0 	\n\t"
+        :
+        : [ a ] "r"(p));
+}
+
+__m512 _mm512_scale_ps(__m512 a, __m512i b)
+{
+    __m512 res;
+    float *pa = (float *)&a;
+    int *pb = (int *)&b;
+    float *p = (float *)&res;
+    int i;
+    for (i = 0; i < 0x10; i++) {
+        *(p + i) = *(pa + i) * pow(POW_BASE, *(pb + i));
+    }
+    return res;
+}
+
+__m512 _mm512_scale_round_ps(__m512 a, __m512i b, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512 res;
+    float *pa = (float *)&a;
+    int *pb = (int *)&b;
+    float *p = (float *)&res;
+    int i;
+    for (i = 0; i < 0x10; i++) {
+        *(p + i) = *(pa + i) * pow(POW_BASE, *(pb + i));
+    }
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+__m512i _mm512_mulhi_epi32(__m512i a, __m512i b)
+{
+    __m512i res;
+    res.vect_i256[0] = _mm256_mulhi_epi32(a.vect_i256[0], b.vect_i256[0]);
+    res.vect_i256[1] = _mm256_mulhi_epi32(a.vect_i256[1], b.vect_i256[1]);
+    return res;
+}
+
+__m512i _mm512_mulhi_epu32(__m512i a, __m512i b)
+{
+    __m512i res;
+    res.vect_i256[0] = _mm256_mulhi_epu32(a.vect_i256[0], b.vect_i256[0]);
+    res.vect_i256[1] = _mm256_mulhi_epu32(a.vect_i256[1], b.vect_i256[1]);
+    return res;
+}
+
+__m512i _mm512_mask_mulhi_epu32(__m512i src, __mmask16 k, __m512i a, __m512i b)
+{
+    __m512i res;
+    uint32x4_t vectMask;
+    uint32x4_t vect_imm = vdupq_n_u32(k);
+    vectMask = vld1q_u32(g_mask_epi32);
+    res = _mm512_mulhi_epu32(a, b);
+    res.vect_u32[0] = vbslq_u32(vtstq_u32(vect_imm, vectMask), res.vect_u32[0], src.vect_u32[0]);
+    res.vect_u32[1] = vbslq_u32(vtstq_u32(vshrq_n_u32(vect_imm, 0x4), vectMask), res.vect_u32[1], src.vect_u32[1]);
+    res.vect_u32[0x2] =
+        vbslq_u32(vtstq_u32(vshrq_n_u32(vect_imm, 0x8), vectMask), res.vect_u32[0x2], src.vect_u32[0x2]);
+    res.vect_u32[0x3] =
+        vbslq_u32(vtstq_u32(vshrq_n_u32(vect_imm, 0xC), vectMask), res.vect_u32[0x3], src.vect_u32[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_mulhi_epi32(__m512i src, __mmask16 k, __m512i a, __m512i b)
+{
+    __m512i res;
+    uint32x4_t vectMask;
+    uint32x4_t vect_imm = vdupq_n_u32(k);
+    vectMask = vld1q_u32(g_mask_epi32);
+    res = _mm512_mulhi_epi32(a, b);
+    res.vect_s32[0] = vbslq_s32(vtstq_u32(vect_imm, vectMask), res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(vtstq_u32(vshrq_n_u32(vect_imm, 0x4), vectMask), res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] =
+        vbslq_s32(vtstq_u32(vshrq_n_u32(vect_imm, 0x8), vectMask), res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] =
+        vbslq_s32(vtstq_u32(vshrq_n_u32(vect_imm, 0xC), vectMask), res.vect_s32[0x3], src.vect_s32[0x3]);
+    return res;
+}
+
+__m512 _mm512_fixupnan_ps(__m512 v1, __m512 v2, __m512i v3)
+{
+    __m512 res;
+    res.vect_f32[0] = fixupnan_ps(v1.vect_f32[0], v2.vect_f32[0], v3.vect_i128[0]);
+    res.vect_f32[1] = fixupnan_ps(v1.vect_f32[1], v2.vect_f32[1], v3.vect_i128[1]);
+    res.vect_f32[0x2] = fixupnan_ps(v1.vect_f32[0x2], v2.vect_f32[0x2], v3.vect_i128[0x2]);
+    res.vect_f32[0x3] = fixupnan_ps(v1.vect_f32[0x3], v2.vect_f32[0x3], v3.vect_i128[0x3]);
+    return res;
+}
+
+__m512d _mm512_fixupnan_pd(__m512d v1, __m512d v2, __m512i v3)
+{
+    __m512d res;
+    res.vect_f64[0] = fixupnan_pd(v1.vect_f64[0], v2.vect_f64[0], v3.vect_i128[0]);
+    res.vect_f64[1] = fixupnan_pd(v1.vect_f64[1], v2.vect_f64[1], v3.vect_i128[1]);
+    res.vect_f64[0x2] = fixupnan_pd(v1.vect_f64[0x2], v2.vect_f64[0x2], v3.vect_i128[0x2]);
+    res.vect_f64[0x3] = fixupnan_pd(v1.vect_f64[0x3], v2.vect_f64[0x3], v3.vect_i128[0x3]);
+    return res;
+}
+
+__m512 _mm512_mask_fixupnan_ps(__m512 v1, __mmask16 k, __m512 v2, __m512i v3)
+{
+    __m512 res = _mm512_fixupnan_ps(v1, v2, v3);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], v1.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], v1.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], v1.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], v1.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_fixupnan_pd(__m512d v1, __mmask8 k, __m512d v2, __m512i v3)
+{
+    __m512d res = _mm512_fixupnan_pd(v1, v2, v3);
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], v1.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], v1.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], v1.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], v1.vect_f64[0x3]);
+    return res;
+}
+
+__m512i _mm512_fmadd_epi32(__m512i a, __m512i b, __m512i c)
+{
+    __m512i res;
+
+    res.vect_s32[0] = vmlaq_s32(c.vect_s32[0], b.vect_s32[0], a.vect_s32[0]);
+    res.vect_s32[1] = vmlaq_s32(c.vect_s32[1], b.vect_s32[1], a.vect_s32[1]);
+    res.vect_s32[0x2] = vmlaq_s32(c.vect_s32[0x2], b.vect_s32[0x2], a.vect_s32[0x2]);
+    res.vect_s32[0x3] = vmlaq_s32(c.vect_s32[0x3], b.vect_s32[0x3], a.vect_s32[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_rcp23_ps(__m512 a)
+{
+    __m512 res;
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512 _mm512_mask_rcp23_ps(__m512 src, __mmask16 k, __m512 a)
+{
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512 _mm512_log2ae23_ps(__m512 a)
+{
+    __m512 res;
+    res.vect_f128[0] = _mm_log2_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_log2_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_log2_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_log2_ps(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512 _mm512_mask_log2ae23_ps(__m512 src, __mmask16 k, __m512 a)
+{
+    __m512 res;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+
+    res.vect_f128[0] = _mm_log2_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_log2_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_log2_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_log2_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512 _mm512_exp223_ps(__m512i a)
+{
+    __m512 res;
+    res.vect_f128[0] = (exp223_ps(a.vect_i128[0]));
+    res.vect_f128[1] = (exp223_ps(a.vect_i128[1]));
+    res.vect_f128[0x2] = (exp223_ps(a.vect_i128[0x2]));
+    res.vect_f128[0x3] = (exp223_ps(a.vect_i128[0x3]));
+    return res;
+}
+
+__m512 _mm512_mask_exp223_ps(__m512 src, __mmask16 k, __m512i a)
+{
+    __m512 res = _mm512_exp223_ps(a);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m128bh _mm_mask_cvtneps_pbh(__m128bh src, __mmask8 k, __m128 a)
+{
+    __m128bh res = _mm_cvtneps_pbh(a);
+    uint16x8_t mask = vld1q_u16(g_mask_epi16);
+    uint16x8_t vectK = vdupq_n_u16(k);
+    uint16x8_t flagK = vtstq_u16(vectK, mask);
+    flagK = vorrq_u16(flagK, vld1q_u16(g_mask_set_high));
+    res.vect_f16 = vbslq_f16(flagK, res.vect_f16, src.vect_f16);
+    return res;
+}
+
+__m128bh _mm_maskz_cvtneps_pbh(__mmask8 k, __m128 a)
+{
+    return _mm_mask_cvtneps_pbh(_mm_setzero_128bh(), k, a);
+}
+
+__m128bh _mm_cvtneps_pbh(__m128 a)
+{
+    __m128bh res;
+    res = vcvt_fp32_to_bf16(a);
+    return res;
+}
+
+__m128bh _mm256_cvtneps_pbh(__m256 a)
+{
+    __m128bh res;
+    res = vcvtq_fp32_to_bf16(a.vect_f128[1], a.vect_f128[0]);
+    return res;
+}
+
+__m128bh _mm256_mask_cvtneps_pbh(__m128bh src, __mmask8 k, __m256 a)
+{
+    __m128bh res = _mm256_cvtneps_pbh(a);
+    uint16x8_t mask = vld1q_u16(g_mask_epi16);
+    uint16x8_t vectK = vdupq_n_u16(k);
+    uint16x8_t flagK = vtstq_u16(vectK, mask);
+    res.vect_f16 = vbslq_f16(flagK, res.vect_f16, src.vect_f16);
+    return res;
+}
+
+__m256bh _mm512_mask_cvtneps_pbh(__m256bh src, __mmask16 k, __m512 a)
+{
+    __m256bh res;
+    res.vect_f128[0] = _mm256_mask_cvtneps_pbh(src.vect_f128[0], k, a.vect_f256[0]);
+    res.vect_f128[1] = _mm256_mask_cvtneps_pbh(src.vect_f128[1], k >> 0x8, a.vect_f256[1]);
+    return res;
+}
+
+__m256bh _mm512_maskz_cvtneps_pbh(__mmask16 k, __m512 a)
+{
+    return _mm512_mask_cvtneps_pbh(_mm_setzero_256bh(), k, a);
+}
+
+__m256bh _mm512_cvtneps_pbh(__m512 a)
+{
+    __m256bh res;
+    res.vect_f128[0] = vcvtq_fp32_to_bf16(a.vect_f128[1], a.vect_f128[0]);
+    res.vect_f128[1] = vcvtq_fp32_to_bf16(a.vect_f128[0x3], a.vect_f128[0x2]);
+    return res;
+}
+
+__m128bh _mm256_maskz_cvtneps_pbh(__mmask8 k, __m256 a)
+{
+    return _mm256_mask_cvtneps_pbh(_mm_setzero_128bh(), k, a);
+}
+
+void _mm512_packstorelo_ps(void *mt, __m512 v1)
+{
+    int64_t pos = (int64_t)mt / 0x4;
+    store_ps_pos(v1, mt, pos % 0x10);
+}
+
+void _mm512_packstorelo_pd(void *mt, __m512d v1)
+{
+    int64_t pos = (int64_t)mt / 0x8;
+    store_pd_pos(v1, mt, pos % 0x8);
+}
+
+void _mm512_packstorelo_epi64(void *mt, __m512i v1)
+{
+    int64_t pos = (int64_t)mt / 0x8;
+    store_64_pos(v1, mt, pos % 0x8);
+}
+
+void _mm512_packstorelo_epi32(void *mt, __m512i v1)
+{
+    int64_t pos = (int64_t)mt / 0x4;
+    store_32_pos(v1, mt, pos % 0x10);
+}
+
+void _mm512_mask_packstorelo_ps(void *mt, __mmask16 k, __m512 v1)
+{
+    int64_t pos = (int64_t)mt / 0x4;
+    __m512 tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_f32[0] = vbslq_f32(flagK[0], v1.vect_f32[0], vld1q_f32((const float32_t *)mt));
+    tmp.vect_f32[1] = vbslq_f32(flagK[1], v1.vect_f32[1], vld1q_f32((const float32_t *)mt + 0x4));
+    tmp.vect_f32[0x2] = vbslq_f32(flagK[0x2], v1.vect_f32[0x2], vld1q_f32((const float32_t *)mt + 0x8));
+    tmp.vect_f32[0x3] = vbslq_f32(flagK[0x3], v1.vect_f32[0x3], vld1q_f32((const float32_t *)mt + 0xC));
+    store_ps_pos(tmp, mt, pos % 0x10);
+}
+
+void _mm512_mask_packstorelo_pd(void *mt, __mmask8 k, __m512d v1)
+{
+    int64_t pos = (int64_t)mt / 0x8;
+    __m512d tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_f64[0] = vbslq_f64(flagK[0], v1.vect_f64[0], vld1q_f64((const float64_t *)mt));
+    tmp.vect_f64[1] = vbslq_f64(flagK[1], v1.vect_f64[1], vld1q_f64((const float64_t *)mt + 0x2));
+    tmp.vect_f64[0x2] = vbslq_f64(flagK[0x2], v1.vect_f64[0x2], vld1q_f64((const float64_t *)mt + 0x4));
+    tmp.vect_f64[0x3] = vbslq_f64(flagK[0x3], v1.vect_f64[0x3], vld1q_f64((const float64_t *)mt + 0x6));
+    store_pd_pos(tmp, mt, pos % 0x8);
+}
+
+void _mm512_mask_packstorelo_epi64(void *mt, __mmask8 k, __m512i v1)
+{
+    int64_t pos = (int64_t)mt / 0x8;
+    __m512i tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_s64[0] = vbslq_s64(flagK[0], v1.vect_s64[0], vld1q_s64((const int64_t *)mt));
+    tmp.vect_s64[1] = vbslq_s64(flagK[1], v1.vect_s64[1], vld1q_s64((const int64_t *)mt + 0x2));
+    tmp.vect_s64[0x2] = vbslq_s64(flagK[0x2], v1.vect_s64[0x2], vld1q_s64((const int64_t *)mt + 0x4));
+    tmp.vect_s64[0x3] = vbslq_s64(flagK[0x3], v1.vect_s64[0x3], vld1q_s64((const int64_t *)mt + 0x6));
+    store_64_pos(tmp, mt, pos % 0x8);
+}
+
+void _mm512_mask_packstorelo_epi32(void *mt, __mmask16 k, __m512i v1)
+{
+    int64_t pos = (int64_t)mt / 0x4;
+    __m512i tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_s32[0] = vbslq_s32(flagK[0], v1.vect_s32[0], vld1q_s32((const int32_t *)mt));
+    tmp.vect_s32[1] = vbslq_s32(flagK[1], v1.vect_s32[1], vld1q_s32((const int32_t *)mt + 0x4));
+    tmp.vect_s32[0x2] = vbslq_s32(flagK[0x2], v1.vect_s32[0x2], vld1q_s32((const int32_t *)mt + 0x8));
+    tmp.vect_s32[0x3] = vbslq_s32(flagK[0x3], v1.vect_s32[0x3], vld1q_s32((const int32_t *)mt + 0xC));
+    store_32_pos(tmp, mt, pos % 0x10);
+}
+
+void _mm512_packstorehi_ps(void *mem_addr, __m512 a)
+{
+    vst1q_f32((float32_t *)mem_addr, a.vect_f32[0]);
+    vst1q_f32((float32_t *)mem_addr + 0x4, a.vect_f32[1]);
+    vst1q_f32((float32_t *)mem_addr + 0x8, a.vect_f32[0x2]);
+    vst1q_f32((float32_t *)mem_addr + 0xC, a.vect_f32[0x3]);
+}
+
+void _mm512_packstorehi_pd(void *mem_addr, __m512d a)
+{
+    vst1q_f64((float64_t *)mem_addr, a.vect_f64[0]);
+    vst1q_f64((float64_t *)mem_addr + 0x2, a.vect_f64[1]);
+    vst1q_f64((float64_t *)mem_addr + 0x4, a.vect_f64[0x2]);
+    vst1q_f64((float64_t *)mem_addr + 0x6, a.vect_f64[0x3]);
+}
+
+void _mm512_packstorehi_epi64(void *mem_addr, __m512i a)
+{
+    vst1q_s64((int64_t *)mem_addr, a.vect_s64[0]);
+    vst1q_s64((int64_t *)mem_addr + 0x2, a.vect_s64[1]);
+    vst1q_s64((int64_t *)mem_addr + 0x4, a.vect_s64[0x2]);
+    vst1q_s64((int64_t *)mem_addr + 0x6, a.vect_s64[0x3]);
+}
+
+void _mm512_packstorehi_epi32(void *mem_addr, __m512i a)
+{
+    vst1q_s32((int32_t *)mem_addr, a.vect_s32[0]);
+    vst1q_s32((int32_t *)mem_addr + 0x4, a.vect_s32[1]);
+    vst1q_s32((int32_t *)mem_addr + 0x8, a.vect_s32[0x2]);
+    vst1q_s32((int32_t *)mem_addr + 0xC, a.vect_s32[0x3]);
+}
+
+void _mm512_mask_packstorehi_ps(void *mem_addr, __mmask16 k, __m512 a)
+{
+    __m512 tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_f32[0] = vbslq_f32(flagK[0], a.vect_f32[0], vld1q_f32((const float32_t *)mem_addr));
+    tmp.vect_f32[1] = vbslq_f32(flagK[1], a.vect_f32[1], vld1q_f32((const float32_t *)mem_addr + 0x4));
+    tmp.vect_f32[0x2] = vbslq_f32(flagK[0x2], a.vect_f32[0x2], vld1q_f32((const float32_t *)mem_addr + 0x8));
+    tmp.vect_f32[0x3] = vbslq_f32(flagK[0x3], a.vect_f32[0x3], vld1q_f32((const float32_t *)mem_addr + 0xC));
+    vst1q_f32((float32_t *)mem_addr, tmp.vect_f32[0]);
+    vst1q_f32((float32_t *)mem_addr + 0x4, tmp.vect_f32[1]);
+    vst1q_f32((float32_t *)mem_addr + 0x8, tmp.vect_f32[0x2]);
+    vst1q_f32((float32_t *)mem_addr + 0xC, tmp.vect_f32[0x3]);
+}
+
+void _mm512_mask_packstorehi_pd(void *mem_addr, __mmask8 k, __m512d a)
+{
+    __m512d tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_f64[0] = vbslq_f64(flagK[0], a.vect_f64[0], vld1q_f64((const float64_t *)mem_addr));
+    tmp.vect_f64[1] = vbslq_f64(flagK[1], a.vect_f64[1], vld1q_f64((const float64_t *)mem_addr + 0x2));
+    tmp.vect_f64[0x2] = vbslq_f64(flagK[0x2], a.vect_f64[0x2], vld1q_f64((const float64_t *)mem_addr + 0x4));
+    tmp.vect_f64[0x3] = vbslq_f64(flagK[0x3], a.vect_f64[0x3], vld1q_f64((const float64_t *)mem_addr + 0x6));
+    vst1q_f64((float64_t *)mem_addr, tmp.vect_f64[0]);
+    vst1q_f64((float64_t *)mem_addr + 0x2, tmp.vect_f64[1]);
+    vst1q_f64((float64_t *)mem_addr + 0x4, tmp.vect_f64[0x2]);
+    vst1q_f64((float64_t *)mem_addr + 0x6, tmp.vect_f64[0x3]);
+}
+
+void _mm512_mask_packstorehi_epi64(void *mem_addr, __mmask8 k, __m512i a)
+{
+    __m512i tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_s64[0] = vbslq_s64(flagK[0], a.vect_s64[0], vld1q_s64((const int64_t *)mem_addr));
+    tmp.vect_s64[1] = vbslq_s64(flagK[1], a.vect_s64[1], vld1q_s64((const int64_t *)mem_addr + 0x2));
+    tmp.vect_s64[0x2] = vbslq_s64(flagK[0x2], a.vect_s64[0x2], vld1q_s64((const int64_t *)mem_addr + 0x4));
+    tmp.vect_s64[0x3] = vbslq_s64(flagK[0x3], a.vect_s64[0x3], vld1q_s64((const int64_t *)mem_addr + 0x6));
+    vst1q_s64((int64_t *)mem_addr, tmp.vect_s64[0]);
+    vst1q_s64((int64_t *)mem_addr + 0x2, tmp.vect_s64[1]);
+    vst1q_s64((int64_t *)mem_addr + 0x4, tmp.vect_s64[0x2]);
+    vst1q_s64((int64_t *)mem_addr + 0x6, tmp.vect_s64[0x3]);
+}
+
+void _mm512_mask_packstorehi_epi32(void *mem_addr, __mmask16 k, __m512i a)
+{
+    __m512i tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_s32[0] = vbslq_s32(flagK[0], a.vect_s32[0], vld1q_s32((const int32_t *)mem_addr));
+    tmp.vect_s32[1] = vbslq_s32(flagK[1], a.vect_s32[1], vld1q_s32((const int32_t *)mem_addr + 0x4));
+    tmp.vect_s32[0x2] = vbslq_s32(flagK[0x2], a.vect_s32[0x2], vld1q_s32((const int32_t *)mem_addr + 0x8));
+    tmp.vect_s32[0x3] = vbslq_s32(flagK[0x3], a.vect_s32[0x3], vld1q_s32((const int32_t *)mem_addr + 0xC));
+    vst1q_s32((int32_t *)mem_addr, tmp.vect_s32[0]);
+    vst1q_s32((int32_t *)mem_addr + 0x4, tmp.vect_s32[1]);
+    vst1q_s32((int32_t *)mem_addr + 0x8, tmp.vect_s32[0x2]);
+    vst1q_s32((int32_t *)mem_addr + 0xC, tmp.vect_s32[0x3]);
+}
+
+__m512 _mm512_loadunpacklo_ps(__m512 src, void const * mt)
+{
+    int64_t pos = (int64_t)mt / 0x4;
+    return load_ps_pos(src, mt, pos % 0x10);
+}
+
+__m512d _mm512_loadunpacklo_pd(__m512d src, void const * mt)
+{
+    int64_t pos = (int64_t)mt / 0x8;
+    return load_pd_pos(src, mt, pos % 0x8);
+}
+
+__m512i _mm512_loadunpacklo_epi64(__m512i src, void const * mt)
+{
+    int64_t pos = (int64_t)mt / 0x8;
+    return load_64_pos(src, mt, pos % 0x8);
+}
+
+__m512i _mm512_loadunpacklo_epi32(__m512i src, void const * mt)
+{
+    int64_t pos = (int64_t)mt / 0x4;
+    return load_32_pos(src, mt, pos % 0x10);
+}
+
+__m512 _mm512_mask_loadunpacklo_ps(__m512 src, __mmask16 k, void const * mt)
+{
+    __m512 res;
+    int64_t pos = (int64_t)mt / 0x4;
+    res = load_ps_pos(src, mt, pos % 0x10);
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_loadunpacklo_pd(__m512d src, __mmask8 k, void const * mt)
+{
+    __m512d res;
+    int64_t pos = (int64_t)mt / 0x8;
+    res = load_pd_pos(src, mt, pos % 0x8);
+
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_loadunpacklo_epi64(__m512i src, __mmask8 k, void const * mt)
+{
+    __m512i res;
+    int64_t pos = (int64_t)mt / 0x8;
+    res = load_64_pos(src, mt, pos % 0x8);
+
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+
+    res.vect_s64[0] = vbslq_s64(flagK[0], res.vect_s64[0], src.vect_s64[0]);
+    res.vect_s64[1] = vbslq_s64(flagK[1], res.vect_s64[1], src.vect_s64[1]);
+    res.vect_s64[0x2] = vbslq_s64(flagK[0x2], res.vect_s64[0x2], src.vect_s64[0x2]);
+    res.vect_s64[0x3] = vbslq_s64(flagK[0x3], res.vect_s64[0x3], src.vect_s64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_loadunpacklo_epi32(__m512i src, __mmask16 k, void const * mt)
+{
+    __m512i res;
+    int64_t pos = (int64_t)mt / 0x4;
+    res = load_32_pos(src, mt, pos % 0x10);
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res.vect_s32[0] = vbslq_s32(flagK[0], res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], res.vect_s32[0x3], src.vect_s32[0x3]);
+    return res;
+}
+
+__m512 _mm512_loadunpackhi_ps(__m512 src, void const * mt)
+{
+    __m512 res = src;
+    res.vect_f32[0] = vld1q_f32((const float32_t *)mt);
+    res.vect_f32[1] = vld1q_f32((const float32_t *)mt + 0x4);
+    res.vect_f32[0x2] = vld1q_f32((const float32_t *)mt + 0x8);
+    res.vect_f32[0x3] = vld1q_f32((const float32_t *)mt + 0xC);
+    return res;
+}
+
+__m512d _mm512_loadunpackhi_pd(__m512d src, void const * mt)
+{
+    __m512d res = src;
+    res.vect_f64[0] = vld1q_f64((const float64_t *)mt);
+    res.vect_f64[1] = vld1q_f64((const float64_t *)mt + 0x2);
+    res.vect_f64[0x2] = vld1q_f64((const float64_t *)mt + 0x4);
+    res.vect_f64[0x3] = vld1q_f64((const float64_t *)mt + 0x6);
+    return res;
+}
+
+__m512i _mm512_loadunpackhi_epi64(__m512i src, void const * mt)
+{
+    __m512i res = src;
+    res.vect_s64[0] = vld1q_s64((const int64_t *)mt);
+    res.vect_s64[1] = vld1q_s64((const int64_t *)mt + 0x2);
+    res.vect_s64[0x2] = vld1q_s64((const int64_t *)mt + 0x4);
+    res.vect_s64[0x3] = vld1q_s64((const int64_t *)mt + 0x6);
+    return res;
+}
+
+__m512i _mm512_loadunpackhi_epi32(__m512i src, void const * mt)
+{
+    __m512i res = src;
+    res.vect_s32[0] = vld1q_s32((const int32_t *)mt);
+    res.vect_s32[1] = vld1q_s32((const int32_t *)mt + 0x4);
+    res.vect_s32[0x2] = vld1q_s32((const int32_t *)mt + 0x8);
+    res.vect_s32[0x3] = vld1q_s32((const int32_t *)mt + 0xC);
+    return res;
+}
+
+__m512 _mm512_mask_loadunpackhi_ps(__m512 src, __mmask16 k, void const * mt)
+{
+    __m512 res;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+
+    res.vect_f32[0] = vld1q_f32((const float32_t *)mt);
+    res.vect_f32[1] = vld1q_f32((const float32_t *)mt + 0x4);
+    res.vect_f32[0x2] = vld1q_f32((const float32_t *)mt + 0x8);
+    res.vect_f32[0x3] = vld1q_f32((const float32_t *)mt + 0xC);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_loadunpackhi_pd(__m512d src, __mmask8 k, void const * mt)
+{
+    __m512d res;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+
+    res.vect_f64[0] = vld1q_f64((const float64_t *)mt);
+    res.vect_f64[1] = vld1q_f64((const float64_t *)mt + 0x2);
+    res.vect_f64[0x2] = vld1q_f64((const float64_t *)mt + 0x4);
+    res.vect_f64[0x3] = vld1q_f64((const float64_t *)mt + 0x6);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_loadunpackhi_epi64(__m512i src, __mmask8 k, void const * mt)
+{
+    __m512i res;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+
+    res.vect_s64[0] = vld1q_s64((const int64_t *)mt);
+    res.vect_s64[1] = vld1q_s64((const int64_t *)mt + 0x2);
+    res.vect_s64[0x2] = vld1q_s64((const int64_t *)mt + 0x4);
+    res.vect_s64[0x3] = vld1q_s64((const int64_t *)mt + 0x6);
+    res.vect_s64[0] = vbslq_s64(flagK[0], res.vect_s64[0], src.vect_s64[0]);
+    res.vect_s64[1] = vbslq_s64(flagK[1], res.vect_s64[1], src.vect_s64[1]);
+    res.vect_s64[0x2] = vbslq_s64(flagK[0x2], res.vect_s64[0x2], src.vect_s64[0x2]);
+    res.vect_s64[0x3] = vbslq_s64(flagK[0x3], res.vect_s64[0x3], src.vect_s64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_loadunpackhi_epi32(__m512i src, __mmask16 k, void const * mem_addr)
+{
+    __m512i res;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+
+    res.vect_s32[0] = vld1q_s32((const int32_t *)mem_addr);
+    res.vect_s32[1] = vld1q_s32((const int32_t *)mem_addr + 0x4);
+    res.vect_s32[0x2] = vld1q_s32((const int32_t *)mem_addr + 0x8);
+    res.vect_s32[0x3] = vld1q_s32((const int32_t *)mem_addr + 0xC);
+    res.vect_s32[0] = vbslq_s32(flagK[0], res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], res.vect_s32[0x3], src.vect_s32[0x3]);
+    return res;
+}
+
+__m512i _mm512_4dpwssds_epi32(__m512i src, __m512i a0, __m512i a1, __m512i a2, __m512i a3, __m128i *b)
+{
+    __m512i res;
+
+    res.vect_i128[0] =
+        dpwssds_epi32(src.vect_i128[0], a0.vect_i128[0], a1.vect_i128[0], a2.vect_i128[0], a3.vect_i128[0], b);
+    res.vect_i128[1] =
+        dpwssds_epi32(src.vect_i128[1], a0.vect_i128[1], a1.vect_i128[1], a2.vect_i128[1], a3.vect_i128[1], b);
+    res.vect_i128[0x2] = dpwssds_epi32(src.vect_i128[0x2], a0.vect_i128[0x2], a1.vect_i128[0x2], a2.vect_i128[0x2],
+        a3.vect_i128[0x2], b);
+    res.vect_i128[0x3] = dpwssds_epi32(src.vect_i128[0x3], a0.vect_i128[0x3], a1.vect_i128[0x3], a2.vect_i128[0x3],
+        a3.vect_i128[0x3], b);
+
+    return res;
+}
+
+__m512i _mm512_mask_4dpwssds_epi32(__m512i src, __mmask16 k, __m512i a0, __m512i a1, __m512i a2, __m512i a3, __m128i *b)
+{
+    __m512i m = _mm512_4dpwssds_epi32(src, a0, a1, a2, a3, b);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK0 = vdupq_n_u32(k);
+    uint32x4_t vectK1 = vdupq_n_u32(k >> 0x4);
+    uint32x4_t vectK2 = vdupq_n_u32(k >> 0x8);
+    uint32x4_t vectK3 = vdupq_n_u32(k >> 0xC);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK0, vectMask);
+    flagK[1] = vtstq_u32(vectK1, vectMask);
+    flagK[0x2] = vtstq_u32(vectK2, vectMask);
+    flagK[0x3] = vtstq_u32(vectK3, vectMask);
+
+    __m512i res;
+    res.vect_s32[0] = vbslq_s32(flagK[0], m.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], m.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], m.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], m.vect_s32[0x3], src.vect_s32[0x3]);
+    return res;
+}
+
+__m512i _mm512_maskz_4dpwssds_epi32(__mmask16 k, __m512i src, __m512i a0, __m512i a1, __m512i a2, __m512i a3,
+    __m128i *b)
+{
+    int32x4_t n = vmovq_n_s32(0);
+
+    __m512i m = _mm512_4dpwssds_epi32(src, a0, a1, a2, a3, b);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK0 = vdupq_n_u32(k);
+    uint32x4_t vectK1 = vdupq_n_u32(k >> 0x4);
+    uint32x4_t vectK2 = vdupq_n_u32(k >> 0x8);
+    uint32x4_t vectK3 = vdupq_n_u32(k >> 0xC);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK0, vectMask);
+    flagK[1] = vtstq_u32(vectK1, vectMask);
+    flagK[0x2] = vtstq_u32(vectK2, vectMask);
+    flagK[0x3] = vtstq_u32(vectK3, vectMask);
+
+    __m512i res;
+    res.vect_s32[0] = vbslq_s32(flagK[0], m.vect_s32[0], n);
+    res.vect_s32[1] = vbslq_s32(flagK[1], m.vect_s32[1], n);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], m.vect_s32[0x2], n);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], m.vect_s32[0x3], n);
+    return res;
+}
+
+__m512i _mm512_4dpwssd_epi32(__m512i src, __m512i a0, __m512i a1, __m512i a2, __m512i a3, __m128i *b)
+{
+    __m512i res;
+
+    res.vect_i128[0] =
+        dpwssd_epi32(src.vect_i128[0], a0.vect_i128[0], a1.vect_i128[0], a2.vect_i128[0], a3.vect_i128[0], b);
+    res.vect_i128[1] =
+        dpwssd_epi32(src.vect_i128[1], a0.vect_i128[1], a1.vect_i128[1], a2.vect_i128[1], a3.vect_i128[1], b);
+    res.vect_i128[0x2] =
+        dpwssd_epi32(src.vect_i128[0x2], a0.vect_i128[0x2], a1.vect_i128[0x2], a2.vect_i128[0x2], a3.vect_i128[0x2], b);
+    res.vect_i128[0x3] =
+        dpwssd_epi32(src.vect_i128[0x3], a0.vect_i128[0x3], a1.vect_i128[0x3], a2.vect_i128[0x3], a3.vect_i128[0x3], b);
+
+    return res;
+}
+
+__m512i _mm512_mask_4dpwssd_epi32(__m512i src, __mmask16 k, __m512i a0, __m512i a1, __m512i a2, __m512i a3, __m128i *b)
+{
+    __m512i m = _mm512_4dpwssd_epi32(src, a0, a1, a2, a3, b);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK0 = vdupq_n_u32(k);
+    uint32x4_t vectK1 = vdupq_n_u32(k >> 0x4);
+    uint32x4_t vectK2 = vdupq_n_u32(k >> 0x8);
+    uint32x4_t vectK3 = vdupq_n_u32(k >> 0xC);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK0, vectMask);
+    flagK[1] = vtstq_u32(vectK1, vectMask);
+    flagK[0x2] = vtstq_u32(vectK2, vectMask);
+    flagK[0x3] = vtstq_u32(vectK3, vectMask);
+
+    __m512i res;
+    res.vect_s32[0] = vbslq_s32(flagK[0], m.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], m.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], m.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], m.vect_s32[0x3], src.vect_s32[0x3]);
+    return res;
+}
+
+__m512i _mm512_maskz_4dpwssd_epi32(__mmask16 k, __m512i src, __m512i a0, __m512i a1, __m512i a2, __m512i a3, __m128i *b)
+{
+    int32x4_t n = vmovq_n_s32(0);
+
+    __m512i m = _mm512_4dpwssd_epi32(src, a0, a1, a2, a3, b);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK0 = vdupq_n_u32(k);
+    uint32x4_t vectK1 = vdupq_n_u32(k >> 0x4);
+    uint32x4_t vectK2 = vdupq_n_u32(k >> 0x8);
+    uint32x4_t vectK3 = vdupq_n_u32(k >> 0xC);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK0, vectMask);
+    flagK[1] = vtstq_u32(vectK1, vectMask);
+    flagK[0x2] = vtstq_u32(vectK2, vectMask);
+    flagK[0x3] = vtstq_u32(vectK3, vectMask);
+
+    __m512i res;
+    res.vect_s32[0] = vbslq_s32(flagK[0], m.vect_s32[0], n);
+    res.vect_s32[1] = vbslq_s32(flagK[1], m.vect_s32[1], n);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], m.vect_s32[0x2], n);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], m.vect_s32[0x3], n);
+    return res;
+}
+
+__m128 _mm_4fnmadd_ss(__m128 src, __m128 a0, __m128 a1, __m128 a2, __m128 a3, __m128 *b)
+{
+    __m128 res;
+
+    res = src;
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32 = vmlsq_n_f32(src.vect_f32, a0.vect_f32, b0);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a1.vect_f32, b1);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a2.vect_f32, b2);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a3.vect_f32, b3);
+
+    return res;
+}
+
+__m128 _mm_maskz_4fnmadd_ss(__mmask8 k, __m128 src, __m128 a0, __m128 a1, __m128 a2, __m128 a3, __m128 *b)
+{
+    __m128 res;
+
+    res = src;
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32 = vmlsq_n_f32(src.vect_f32, a0.vect_f32, b0);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a1.vect_f32, b1);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a2.vect_f32, b2);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a3.vect_f32, b3);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag;
+    float32x4_t vectZero = vdupq_n_f32(0);
+
+    flag = vtstq_u32(vdupq_n_u32(k), vectMask);
+    res.vect_f32 = vbslq_f32(flag, res.vect_f32, vectZero);
+
+    return res;
+}
+
+__m512 _mm512_4fnmadd_ps(__m512 src, __m512 a0, __m512 a1, __m512 a2, __m512 a3, __m128 *b)
+{
+    __m512 res;
+
+    res.vect_f32[0] = src.vect_f32[0];
+    res.vect_f32[1] = src.vect_f32[1];
+    res.vect_f32[0x2] = src.vect_f32[0x2];
+    res.vect_f32[0x3] = src.vect_f32[0x3];
+
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32[0] = vmlsq_n_f32(src.vect_f32[0], a0.vect_f32[0], b0);
+    res.vect_f32[1] = vmlsq_n_f32(src.vect_f32[1], a0.vect_f32[1], b0);
+    res.vect_f32[0x2] = vmlsq_n_f32(src.vect_f32[0x2], a0.vect_f32[0x2], b0);
+    res.vect_f32[0x3] = vmlsq_n_f32(src.vect_f32[0x3], a0.vect_f32[0x3], b0);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a1.vect_f32[0], b1);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a1.vect_f32[1], b1);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a1.vect_f32[0x2], b1);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a1.vect_f32[0x3], b1);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a2.vect_f32[0], b2);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a2.vect_f32[1], b2);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a2.vect_f32[0x2], b2);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a2.vect_f32[0x3], b2);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a3.vect_f32[0], b3);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a3.vect_f32[1], b3);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a3.vect_f32[0x2], b3);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a3.vect_f32[0x3], b3);
+
+    return res;
+}
+
+__m512 _mm512_maskz_4fnmadd_ps(__mmask16 k, __m512 src, __m512 a0, __m512 a1, __m512 a2, __m512 a3, __m128 *b)
+{
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag[0x4];
+    flag[0] = vtstq_u32(vdupq_n_u32(k), vectMask);
+    flag[1] = vtstq_u32(vdupq_n_u32(k >> 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vdupq_n_u32(k >> 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vdupq_n_u32(k >> 0xC), vectMask);
+
+    __m512 res;
+
+    res.vect_f32[0] = src.vect_f32[0];
+    res.vect_f32[1] = src.vect_f32[1];
+    res.vect_f32[0x2] = src.vect_f32[0x2];
+    res.vect_f32[0x3] = src.vect_f32[0x3];
+
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32[0] = vmlsq_n_f32(src.vect_f32[0], a0.vect_f32[0], b0);
+    res.vect_f32[1] = vmlsq_n_f32(src.vect_f32[1], a0.vect_f32[1], b0);
+    res.vect_f32[0x2] = vmlsq_n_f32(src.vect_f32[0x2], a0.vect_f32[0x2], b0);
+    res.vect_f32[0x3] = vmlsq_n_f32(src.vect_f32[0x3], a0.vect_f32[0x3], b0);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a1.vect_f32[0], b1);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a1.vect_f32[1], b1);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a1.vect_f32[0x2], b1);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a1.vect_f32[0x3], b1);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a2.vect_f32[0], b2);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a2.vect_f32[1], b2);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a2.vect_f32[0x2], b2);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a2.vect_f32[0x3], b2);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a3.vect_f32[0], b3);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a3.vect_f32[1], b3);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a3.vect_f32[0x2], b3);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a3.vect_f32[0x3], b3);
+
+    float32x4_t vectZero = vdupq_n_f32(0);
+
+    res.vect_f32[0] = vbslq_f32(flag[0], res.vect_f32[0], vectZero);
+    res.vect_f32[1] = vbslq_f32(flag[1], res.vect_f32[1], vectZero);
+    res.vect_f32[0x2] = vbslq_f32(flag[0x2], res.vect_f32[0x2], vectZero);
+    res.vect_f32[0x3] = vbslq_f32(flag[0x3], res.vect_f32[0x3], vectZero);
+
+    return res;
+}
+
+__m128 _mm_4fmadd_ss(__m128 src, __m128 a0, __m128 a1, __m128 a2, __m128 a3, __m128 *b)
+{
+    __m128 res;
+
+    res = src;
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32 = vmlaq_n_f32(src.vect_f32, a0.vect_f32, b0);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a1.vect_f32, b1);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a2.vect_f32, b2);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a3.vect_f32, b3);
+
+    return res;
+}
+
+__m128 _mm_maskz_4fmadd_ss(__mmask8 k, __m128 src, __m128 a0, __m128 a1, __m128 a2, __m128 a3, __m128 *b)
+{
+    __m128 res;
+
+    res = src;
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32 = vmlaq_n_f32(src.vect_f32, a0.vect_f32, b0);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a1.vect_f32, b1);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a2.vect_f32, b2);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a3.vect_f32, b3);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag;
+    float32x4_t vectZero = vdupq_n_f32(0);
+
+    flag = vtstq_u32(vdupq_n_u32(k), vectMask);
+    res.vect_f32 = vbslq_f32(flag, res.vect_f32, vectZero);
+
+    return res;
+}
+
+__m512 _mm512_4fmadd_ps(__m512 src, __m512 a0, __m512 a1, __m512 a2, __m512 a3, __m128 *b)
+{
+    __m512 res;
+
+    res.vect_f32[0] = src.vect_f32[0];
+    res.vect_f32[1] = src.vect_f32[1];
+    res.vect_f32[0x2] = src.vect_f32[0x2];
+    res.vect_f32[0x3] = src.vect_f32[0x3];
+
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32[0] = vmlaq_n_f32(src.vect_f32[0], a0.vect_f32[0], b0);
+    res.vect_f32[1] = vmlaq_n_f32(src.vect_f32[1], a0.vect_f32[1], b0);
+    res.vect_f32[0x2] = vmlaq_n_f32(src.vect_f32[0x2], a0.vect_f32[0x2], b0);
+    res.vect_f32[0x3] = vmlaq_n_f32(src.vect_f32[0x3], a0.vect_f32[0x3], b0);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a1.vect_f32[0], b1);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a1.vect_f32[1], b1);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a1.vect_f32[0x2], b1);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a1.vect_f32[0x3], b1);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a2.vect_f32[0], b2);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a2.vect_f32[1], b2);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a2.vect_f32[0x2], b2);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a2.vect_f32[0x3], b2);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a3.vect_f32[0], b3);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a3.vect_f32[1], b3);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a3.vect_f32[0x2], b3);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a3.vect_f32[0x3], b3);
+
+    return res;
+}
+
+__m512 _mm512_maskz_4fmadd_ps(__mmask16 k, __m512 src, __m512 a0, __m512 a1, __m512 a2, __m512 a3, __m128 *b)
+{
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag[0x4];
+    flag[0] = vtstq_u32(vdupq_n_u32(k), vectMask);
+    flag[1] = vtstq_u32(vdupq_n_u32(k >> 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vdupq_n_u32(k >> 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vdupq_n_u32(k >> 0xC), vectMask);
+
+    __m512 res;
+
+    res.vect_f32[0] = src.vect_f32[0];
+    res.vect_f32[1] = src.vect_f32[1];
+    res.vect_f32[0x2] = src.vect_f32[0x2];
+    res.vect_f32[0x3] = src.vect_f32[0x3];
+
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32[0] = vmlaq_n_f32(src.vect_f32[0], a0.vect_f32[0], b0);
+    res.vect_f32[1] = vmlaq_n_f32(src.vect_f32[1], a0.vect_f32[1], b0);
+    res.vect_f32[0x2] = vmlaq_n_f32(src.vect_f32[0x2], a0.vect_f32[0x2], b0);
+    res.vect_f32[0x3] = vmlaq_n_f32(src.vect_f32[0x3], a0.vect_f32[0x3], b0);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a1.vect_f32[0], b1);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a1.vect_f32[1], b1);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a1.vect_f32[0x2], b1);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a1.vect_f32[0x3], b1);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a2.vect_f32[0], b2);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a2.vect_f32[1], b2);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a2.vect_f32[0x2], b2);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a2.vect_f32[0x3], b2);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a3.vect_f32[0], b3);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a3.vect_f32[1], b3);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a3.vect_f32[0x2], b3);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a3.vect_f32[0x3], b3);
+
+    float32x4_t vectZero = vdupq_n_f32(0);
+
+    res.vect_f32[0] = vbslq_f32(flag[0], res.vect_f32[0], vectZero);
+    res.vect_f32[1] = vbslq_f32(flag[1], res.vect_f32[1], vectZero);
+    res.vect_f32[0x2] = vbslq_f32(flag[0x2], res.vect_f32[0x2], vectZero);
+    res.vect_f32[0x3] = vbslq_f32(flag[0x3], res.vect_f32[0x3], vectZero);
+
+    return res;
+}
+
+__m128bh _mm_cvtne2ps_pbh(__m128 a, __m128 b)
+{
+    __m128bh res;
+    res = vcvtq_fp32_to_bf16(a, b);
+    return res;
+}
+
+__m128bh _mm_mask_cvtne2ps_pbh(__m128bh src, __mmask8 k, __m128 a, __m128 b)
+{
+    __m128bh res = _mm_cvtne2ps_pbh(a, b);
+    uint16x8_t mask = vld1q_u16(g_mask_epi16);
+    uint16x8_t vectK = vdupq_n_u16(k);
+    uint16x8_t flagK = vtstq_u16(vectK, mask);
+    res.vect_f16 = vbslq_f16(flagK, res.vect_f16, src.vect_f16);
+    return res;
+}
+
+__m128bh _mm_maskz_cvtne2ps_pbh(__mmask8 k, __m128 a, __m128 b)
+{
+    return _mm_mask_cvtne2ps_pbh(_mm_setzero_128bh(), k, a, b);
+}
+
+__m256bh _mm256_cvtne2ps_pbh(__m256 a, __m256 b)
+{
+    __m256bh res;
+    res.vect_f128[0] = _mm_cvtne2ps_pbh(b.vect_f128[1], b.vect_f128[0]);
+    res.vect_f128[1] = _mm_cvtne2ps_pbh(a.vect_f128[1], a.vect_f128[0]);
+    return res;
+}
+
+__m512bh _mm512_cvtne2ps_pbh(__m512 a, __m512 b)
+{
+    __m512bh res;
+    res.vect_f256[0] = _mm256_cvtne2ps_pbh(b.vect_f256[1], b.vect_f256[0]);
+    res.vect_f256[1] = _mm256_cvtne2ps_pbh(a.vect_f256[1], a.vect_f256[0]);
+    return res;
+}
+
+__m256bh _mm256_mask_cvtne2ps_pbh(__m256bh src, __mmask16 k, __m256 a, __m256 b)
+{
+    __m256bh res;
+    res.vect_f128[0] = _mm_mask_cvtne2ps_pbh(src.vect_f128[0], k, a.vect_f128[0], b.vect_f128[0]);
+    res.vect_f128[1] = _mm_mask_cvtne2ps_pbh(src.vect_f128[1], k >> 0x8, a.vect_f128[1], b.vect_f128[1]);
+    return res;
+}
+
+__m512bh _mm512_mask_cvtne2ps_pbh(__m512bh src, __mmask32 k, __m512 a, __m512 b)
+{
+    __m512bh res;
+    res.vect_f256[0] = _mm256_mask_cvtne2ps_pbh(src.vect_f256[0], k, a.vect_f256[0], b.vect_f256[0]);
+    res.vect_f256[1] = _mm256_mask_cvtne2ps_pbh(src.vect_f256[1], k >> 0x10, a.vect_f256[1], b.vect_f256[1]);
+    return res;
+}
+
+__m512bh _mm512_maskz_cvtne2ps_pbh(__mmask32 k, __m512 a, __m512 b)
+{
+    return _mm512_mask_cvtne2ps_pbh(_mm_setzero_512bh(), k, a, b);
+}
+
+__m512 _mm512_maxabs_ps(__m512 a, __m512 b)
+{
+    __m512 res;
+
+    res.vect_f32[0] = vmaxq_f32(vabsq_f32(a.vect_f32[0]), vabsq_f32(b.vect_f32[0]));
+    res.vect_f32[1] = vmaxq_f32(vabsq_f32(a.vect_f32[1]), vabsq_f32(b.vect_f32[1]));
+    res.vect_f32[0x2] = vmaxq_f32(vabsq_f32(a.vect_f32[0x2]), vabsq_f32(b.vect_f32[0x2]));
+    res.vect_f32[0x3] = vmaxq_f32(vabsq_f32(a.vect_f32[0x3]), vabsq_f32(b.vect_f32[0x3]));
+
+    return res;
+}
+
+__m512 _mm512_mask_maxabs_ps(__m512 src, __mmask16 k, __m512 a, __m512 b)
+{
+    __m512 res;
+    __m512 maxabs;
+    __m512i flag;
+
+    maxabs = _mm512_maxabs_ps(a, b);
+
+    flag.vect_u32[0] = vtstq_u32(vdupq_n_u32(k), vld1q_u32(g_mask_epi32));
+    flag.vect_u32[1] = vtstq_u32(vdupq_n_u32(k >> 0x4), vld1q_u32(g_mask_epi32));
+    flag.vect_u32[0x2] = vtstq_u32(vdupq_n_u32(k >> 0x8), vld1q_u32(g_mask_epi32));
+    flag.vect_u32[0x3] = vtstq_u32(vdupq_n_u32(k >> 0xC), vld1q_u32(g_mask_epi32));
+
+    res.vect_f32[0] = vbslq_f32(flag.vect_u32[0], maxabs.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flag.vect_u32[1], maxabs.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flag.vect_u32[0x2], maxabs.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flag.vect_u32[0x3], maxabs.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+double _mm512_reduce_gmin_pd(__m512d a)
+{
+    float64_t res;
+    float64x2_t tempValue[0x2];
+
+    tempValue[0] = vminq_f64(a.vect_f64[0], a.vect_f64[1]);
+    tempValue[1] = vminq_f64(a.vect_f64[0x2], a.vect_f64[0x3]);
+    res = vpminqd_f64(vminq_f64(tempValue[0], tempValue[1]));
+
+    return res;
+}
+
+float _mm512_reduce_gmin_ps(__m512 a)
+{
+    float32_t res;
+    float32x4_t tempValue[0x2];
+    tempValue[0] = vminq_f32(a.vect_f32[0], a.vect_f32[1]);
+    tempValue[1] = vminq_f32(a.vect_f32[0x2], a.vect_f32[0x3]);
+    res = vminvq_f32(vminq_f32(tempValue[0], tempValue[1]));
+    return res;
+}
+
+double _mm512_mask_reduce_gmin_pd(__mmask8 k, __m512d a)
+{
+    float64_t res;
+    __m512d tempA;
+    float64x2_t vectCmp = vdupq_n_f64(vgetq_lane_f64(a.vect_f64[0], 0));
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectImm = vdupq_n_u64(k);
+    uint64x2_t flag[0x4];
+
+    flag[0] = vtstq_u64(vectImm, vectMask);
+    flag[1] = vtstq_u64(vshrq_n_u64(vectImm, 0x2), vectMask);
+    flag[0x2] = vtstq_u64(vshrq_n_u64(vectImm, 0x4), vectMask);
+    flag[0x3] = vtstq_u64(vshrq_n_u64(vectImm, 0x6), vectMask);
+    tempA.vect_f64[0] = vbslq_f64(flag[0], a.vect_f64[0], vectCmp);
+    tempA.vect_f64[1] = vbslq_f64(flag[1], a.vect_f64[1], vectCmp);
+    tempA.vect_f64[0x2] = vbslq_f64(flag[0x2], a.vect_f64[0x2], vectCmp);
+    tempA.vect_f64[0x3] = vbslq_f64(flag[0x3], a.vect_f64[0x3], vectCmp);
+    res = _mm512_reduce_gmin_pd(tempA);
+
+    return res;
+}
+
+float _mm512_mask_reduce_gmin_ps(__mmask16 k, __m512 a)
+{
+    float32_t res;
+    __m512 tempA;
+    float32x4_t temp_cmp = vdupq_n_f32(vgetq_lane_f32(a.vect_f32[0], 0));
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+    uint32x4_t flag[0x4];
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+    tempA.vect_f32[0] = vbslq_f32(flag[0], a.vect_f32[0], temp_cmp);
+    tempA.vect_f32[1] = vbslq_f32(flag[1], a.vect_f32[1], temp_cmp);
+    tempA.vect_f32[0x2] = vbslq_f32(flag[0x2], a.vect_f32[0x2], temp_cmp);
+    tempA.vect_f32[0x3] = vbslq_f32(flag[0x3], a.vect_f32[0x3], temp_cmp);
+    res = _mm512_reduce_gmin_ps(tempA);
+
+    return res;
+}
+
+__m512d _mm512_gmin_pd(__m512d a, __m512d b)
+{
+    __m512d res;
+
+    res.vect_f64[0] = vpminq_f64(a.vect_f64[0], b.vect_f64[0]);
+    res.vect_f64[1] = vpminq_f64(a.vect_f64[1], b.vect_f64[1]);
+    res.vect_f64[0x2] = vpminq_f64(a.vect_f64[0x2], b.vect_f64[0x2]);
+    res.vect_f64[0x3] = vpminq_f64(a.vect_f64[0x3], b.vect_f64[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_gmin_ps(__m512 a, __m512 b)
+{
+    __m512 res;
+
+    res.vect_f32[0] = vpminq_f32(a.vect_f32[0], b.vect_f32[0]);
+    res.vect_f32[1] = vpminq_f32(a.vect_f32[1], b.vect_f32[1]);
+    res.vect_f32[0x2] = vpminq_f32(a.vect_f32[0x2], b.vect_f32[0x2]);
+    res.vect_f32[0x3] = vpminq_f32(a.vect_f32[0x3], b.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512d _mm512_mask_gmin_pd(__m512d src, __mmask8 k, __m512d a, __m512d b)
+{
+    __m512d res, tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectImm = vdupq_n_u64(k);
+
+    tmp = _mm512_gmin_pd(a, b);
+    res.vect_f64[0] = vbslq_f64(vtstq_u64(vectImm, vectMask), tmp.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(vtstq_u64(vshrq_n_u64(vectImm, 0x2), vectMask), tmp.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(vtstq_u64(vshrq_n_u64(vectImm, 0x4), vectMask), tmp.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(vtstq_u64(vshrq_n_u64(vectImm, 0x6), vectMask), tmp.vect_f64[0x3], src.vect_f64[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_mask_gmin_ps(__m512 src, __mmask16 k, __m512 a, __m512 b)
+{
+    __m512 res, tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    tmp = _mm512_gmin_ps(a, b);
+    res.vect_f32[0] = vbslq_f32(vtstq_u32(vectImm, vectMask), tmp.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask), tmp.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask), tmp.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask), tmp.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_gmaxabs_ps(__m512 a, __m512 b)
+{
+    __m512 res;
+
+    res.vect_f32[0] = vpmaxq_f32(vabsq_f32(a.vect_f32[0]), vabsq_f32(b.vect_f32[0]));
+    res.vect_f32[1] = vpmaxq_f32(vabsq_f32(a.vect_f32[1]), vabsq_f32(b.vect_f32[1]));
+    res.vect_f32[0x2] = vpmaxq_f32(vabsq_f32(a.vect_f32[0x2]), vabsq_f32(b.vect_f32[0x2]));
+    res.vect_f32[0x3] = vpmaxq_f32(vabsq_f32(a.vect_f32[0x3]), vabsq_f32(b.vect_f32[0x3]));
+
+    return res;
+}
+
+__m512 _mm512_mask_gmaxabs_ps(__m512 src, __mmask16 k, __m512 a, __m512 b)
+{
+    __m512 res, tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    tmp = _mm512_gmaxabs_ps(a, b);
+    res.vect_f32[0] = vbslq_f32(vtstq_u32(vectImm, vectMask), tmp.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask), tmp.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask), tmp.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask), tmp.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+double _mm512_reduce_gmax_pd(__m512d a)
+{
+    float64_t res;
+    float64x2_t tempValue[0x2];
+
+    tempValue[0] = vmaxq_f64(a.vect_f64[0], a.vect_f64[1]);
+    tempValue[1] = vmaxq_f64(a.vect_f64[0x2], a.vect_f64[0x3]);
+    res = vpmaxqd_f64(vmaxq_f64(tempValue[0], tempValue[1]));
+
+    return res;
+}
+
+float _mm512_reduce_gmax_ps(__m512 a)
+{
+    float32_t res;
+    float32x4_t tempValue[0x2];
+    tempValue[0] = vmaxq_f32(a.vect_f32[0], a.vect_f32[1]);
+    tempValue[1] = vmaxq_f32(a.vect_f32[0x2], a.vect_f32[0x3]);
+    res = vmaxvq_f32(vmaxq_f32(tempValue[0], tempValue[1]));
+    return res;
+}
+
+double _mm512_mask_reduce_gmax_pd(__mmask8 k, __m512d a)
+{
+    float64_t res;
+    __m512d resTemp;
+    float64x2_t vectCmp = vdupq_n_f64(vgetq_lane_f64(a.vect_f64[0], 0));
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectImm = vdupq_n_u64(k);
+    uint64x2_t flag[0x4];
+
+    flag[0] = vtstq_u64(vectImm, vectMask);
+    flag[1] = vtstq_u64(vshrq_n_u64(vectImm, 0x2), vectMask);
+    flag[0x2] = vtstq_u64(vshrq_n_u64(vectImm, 0x4), vectMask);
+    flag[0x3] = vtstq_u64(vshrq_n_u64(vectImm, 0x6), vectMask);
+    resTemp.vect_f64[0] = vbslq_f64(flag[0], a.vect_f64[0], vectCmp);
+    resTemp.vect_f64[1] = vbslq_f64(flag[1], a.vect_f64[1], vectCmp);
+    resTemp.vect_f64[0x2] = vbslq_f64(flag[0x2], a.vect_f64[0x2], vectCmp);
+    resTemp.vect_f64[0x3] = vbslq_f64(flag[0x3], a.vect_f64[0x3], vectCmp);
+    res = _mm512_reduce_gmax_pd(resTemp);
+
+    return res;
+}
+
+float _mm512_mask_reduce_gmax_ps(__mmask16 k, __m512 a)
+{
+    float32_t res;
+    __m512 tempA;
+    float32x4_t vectCmp = vdupq_n_f32(vgetq_lane_f32(a.vect_f32[0], 0));
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+    uint32x4_t flag[0x4];
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+    tempA.vect_f32[0] = vbslq_f32(flag[0], a.vect_f32[0], vectCmp);
+    tempA.vect_f32[1] = vbslq_f32(flag[1], a.vect_f32[1], vectCmp);
+    tempA.vect_f32[0x2] = vbslq_f32(flag[0x2], a.vect_f32[0x2], vectCmp);
+    tempA.vect_f32[0x3] = vbslq_f32(flag[0x3], a.vect_f32[0x3], vectCmp);
+    res = _mm512_reduce_gmax_ps(tempA);
+
+    return res;
+}
+
+__m512d _mm512_gmax_pd(__m512d a, __m512d b)
+{
+    __m512d res;
+
+    res.vect_f64[0] = vpmaxq_f64(a.vect_f64[0], b.vect_f64[0]);
+    res.vect_f64[1] = vpmaxq_f64(a.vect_f64[1], b.vect_f64[1]);
+    res.vect_f64[0x2] = vpmaxq_f64(a.vect_f64[0x2], b.vect_f64[0x2]);
+    res.vect_f64[0x3] = vpmaxq_f64(a.vect_f64[0x3], b.vect_f64[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_gmax_ps(__m512 a, __m512 b)
+{
+    __m512 res;
+
+    res.vect_f32[0] = vpmaxq_f32(a.vect_f32[0], b.vect_f32[0]);
+    res.vect_f32[1] = vpmaxq_f32(a.vect_f32[1], b.vect_f32[1]);
+    res.vect_f32[0x2] = vpmaxq_f32(a.vect_f32[0x2], b.vect_f32[0x2]);
+    res.vect_f32[0x3] = vpmaxq_f32(a.vect_f32[0x3], b.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512d _mm512_mask_gmax_pd(__m512d src, __mmask8 k, __m512d a, __m512d b)
+{
+    __m512d res, tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectImm = vdupq_n_u64(k);
+
+    tmp = _mm512_gmax_pd(a, b);
+    res.vect_f64[0] = vbslq_f64(vtstq_u64(vectImm, vectMask), tmp.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(vtstq_u64(vshrq_n_u64(vectImm, 0x2), vectMask), tmp.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(vtstq_u64(vshrq_n_u64(vectImm, 0x4), vectMask), tmp.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(vtstq_u64(vshrq_n_u64(vectImm, 0x6), vectMask), tmp.vect_f64[0x3], src.vect_f64[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_mask_gmax_ps(__m512 src, __mmask16 k, __m512 a, __m512 b)
+{
+    __m512 res, tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    tmp = _mm512_gmax_ps(a, b);
+    res.vect_f32[0] = vbslq_f32(vtstq_u32(vectImm, vectMask), tmp.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask), tmp.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask), tmp.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask), tmp.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512i _mm512_mask_fmadd_epi32(__m512i a, __mmask16 k, __m512i b, __m512i c)
+{
+    __m512i res;
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    res.vect_s32[0] = vmlaq_s32(c.vect_s32[0], b.vect_s32[0], a.vect_s32[0]);
+    res.vect_s32[1] = vmlaq_s32(c.vect_s32[1], b.vect_s32[1], a.vect_s32[1]);
+    res.vect_s32[0x2] = vmlaq_s32(c.vect_s32[0x2], b.vect_s32[0x2], a.vect_s32[0x2]);
+    res.vect_s32[0x3] = vmlaq_s32(c.vect_s32[0x3], b.vect_s32[0x3], a.vect_s32[0x3]);
+
+    res.vect_s32[0] = vbslq_s32(flag[0], res.vect_s32[0], a.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flag[1], res.vect_s32[1], a.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flag[0x2], res.vect_s32[0x2], a.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flag[0x3], res.vect_s32[0x3], a.vect_s32[0x3]);
+
+    return res;
+}
+
+__m512i _mm512_cvtfxpnt_roundpd_epu32lo(__m512d v2, int rounding)
+{
+    int newRounding = get_fpcr_rm(rounding);
+    __m512i tmp = mm512_switch_round_u64(v2, newRounding);
+    __m64 dst[0x4];
+    dst[0] = mm_adjust_pd_u32(v2.vect_f128[0], newRounding, tmp.vect_i128[0]);
+    dst[1] = mm_adjust_pd_u32(v2.vect_f128[1], newRounding, tmp.vect_i128[1]);
+    dst[0x2] = mm_adjust_pd_u32(v2.vect_f128[0x2], newRounding, tmp.vect_i128[0x2]);
+    dst[0x3] = mm_adjust_pd_u32(v2.vect_f128[0x3], newRounding, tmp.vect_i128[0x3]);
+    __m512i res = _mm512_setzero_si512();
+    res.vect_u32[0] = vcombine_u32(dst[0].vect_u32, dst[1].vect_u32);
+    res.vect_u32[1] = vcombine_u32(dst[0x2].vect_u32, dst[0x3].vect_u32);
+    return res;
+}
+
+__m512i _mm512_cvtfxpnt_roundpd_epi32lo(__m512d v2, int rounding)
+{
+    int newRounding = get_fpcr_rm(rounding);
+    __m512i tmp = mm512_switch_round_s64(v2, newRounding);
+    __m64 dst[0x4];
+    dst[0] = mm_adjust_pd_s32(v2.vect_f128[0], tmp.vect_i128[0]);
+    dst[1] = mm_adjust_pd_s32(v2.vect_f128[1], tmp.vect_i128[1]);
+    dst[0x2] = mm_adjust_pd_s32(v2.vect_f128[0x2], tmp.vect_i128[0x2]);
+    dst[0x3] = mm_adjust_pd_s32(v2.vect_f128[0x3], tmp.vect_i128[0x3]);
+    __m512i res = _mm512_setzero_si512();
+    res.vect_s32[0] = vcombine_s32(dst[0].vect_s32, dst[1].vect_s32);
+    res.vect_s32[1] = vcombine_s32(dst[0x2].vect_s32, dst[0x3].vect_s32);
+    return res;
+}
+
+__m512i _mm512_mask_cvtfxpnt_roundpd_epu32lo(__m512i src, __mmask8 k, __m512d v2, int rounding)
+{
+    __m512i res = _mm512_cvtfxpnt_roundpd_epi32lo(v2, rounding);
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    res.vect_s64[0] = vbslq_s64(flagK[0], res.vect_s64[0], src.vect_s64[0]);
+    res.vect_s64[1] = vbslq_s64(flagK[1], res.vect_s64[1], src.vect_s64[1]);
+    res.vect_s64[0x2] = vbslq_s64(flagK[0x2], res.vect_s64[0x2], src.vect_s64[0x2]);
+    res.vect_s64[0x3] = vbslq_s64(flagK[0x3], res.vect_s64[0x3], src.vect_s64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_cvtfxpnt_roundpd_epi32lo(__m512i src, __mmask8 k, __m512d v2, int rounding)
+{
+    __m512i res = _mm512_cvtfxpnt_roundpd_epi32lo(v2, rounding);
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    res.vect_s64[0] = vbslq_s64(flagK[0], res.vect_s64[0], src.vect_s64[0]);
+    res.vect_s64[1] = vbslq_s64(flagK[1], res.vect_s64[1], src.vect_s64[1]);
+    res.vect_s64[0x2] = vbslq_s64(flagK[0x2], res.vect_s64[0x2], src.vect_s64[0x2]);
+    res.vect_s64[0x3] = vbslq_s64(flagK[0x3], res.vect_s64[0x3], src.vect_s64[0x3]);
+    return res;
+}
+
+__m512i _mm512_subr_epi32(__m512i v2, __m512i v3)
+{
+    __m512i resM512i;
+    resM512i.vect_s32[0] = vsubq_s32(v3.vect_s32[0], v2.vect_s32[0]);
+    resM512i.vect_s32[1] = vsubq_s32(v3.vect_s32[1], v2.vect_s32[1]);
+    resM512i.vect_s32[0x2] = vsubq_s32(v3.vect_s32[0x2], v2.vect_s32[0x2]);
+    resM512i.vect_s32[0x3] = vsubq_s32(v3.vect_s32[0x3], v2.vect_s32[0x3]);
+    return resM512i;
+}
+
+__m512 _mm512_subr_ps(__m512 v2, __m512 v3)
+{
+    __m512 resM512;
+    resM512.vect_f32[0] = vsubq_f32(v3.vect_f32[0], v2.vect_f32[0]);
+    resM512.vect_f32[1] = vsubq_f32(v3.vect_f32[1], v2.vect_f32[1]);
+    resM512.vect_f32[0x2] = vsubq_f32(v3.vect_f32[0x2], v2.vect_f32[0x2]);
+    resM512.vect_f32[0x3] = vsubq_f32(v3.vect_f32[0x3], v2.vect_f32[0x3]);
+    return resM512;
+}
+
+__m512d _mm512_subr_pd(__m512d v2, __m512d v3)
+{
+    __m512d resM512d;
+    resM512d.vect_f64[0] = vsubq_f64(v3.vect_f64[0], v2.vect_f64[0]);
+    resM512d.vect_f64[1] = vsubq_f64(v3.vect_f64[1], v2.vect_f64[1]);
+    resM512d.vect_f64[0x2] = vsubq_f64(v3.vect_f64[0x2], v2.vect_f64[0x2]);
+    resM512d.vect_f64[0x3] = vsubq_f64(v3.vect_f64[0x3], v2.vect_f64[0x3]);
+    return resM512d;
+}
+
+__m512 _mm512_subr_round_ps(__m512 v2, __m512 v3, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512 res = _mm512_subr_ps(v2, v3);
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+__m512d _mm512_subr_round_pd(__m512d v2, __m512d v3, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512d res = _mm512_subr_pd(v2, v3);
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+__m512 _mm512_mask_subr_round_ps(__m512 src, __mmask16 k, __m512 v2, __m512 v3, int rounding)
+{
+    __m512 res;
+    res = _mm512_subr_round_ps(v2, v3, rounding);
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_subr_round_pd(__m512d src, __mmask8 k, __m512d v2, __m512d v3, int rounding)
+{
+    __m512d res;
+    res = _mm512_subr_round_pd(v2, v3, rounding);
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_subr_epi32(__m512i src, __mmask16 k, __m512i v2, __m512i v3)
+{
+    __m512i res = _mm512_subr_epi32(v2, v3);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag[0x4];
+    flag[0] = vtstq_u32(vdupq_n_u32(k), vectMask);
+    flag[1] = vtstq_u32(vdupq_n_u32(k >> 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vdupq_n_u32(k >> 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vdupq_n_u32(k >> 0xC), vectMask);
+
+    res.vect_s32[0] = vbslq_s32(flag[0], res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flag[1], res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flag[0x2], res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flag[0x3], res.vect_s32[0x3], src.vect_s32[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_mask_subr_ps(__m512 src, __mmask16 k, __m512 v2, __m512 v3)
+{
+    __m512 res = _mm512_subr_ps(v2, v3);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag[0x4];
+    flag[0] = vtstq_u32(vdupq_n_u32(k), vectMask);
+    flag[1] = vtstq_u32(vdupq_n_u32(k >> 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vdupq_n_u32(k >> 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vdupq_n_u32(k >> 0xC), vectMask);
+
+    res.vect_f32[0] = vbslq_f32(flag[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flag[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flag[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flag[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512d _mm512_mask_subr_pd(__m512d src, __mmask8 k, __m512d v2, __m512d v3)
+{
+    __m512d res = _mm512_subr_pd(v2, v3);
+
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t flag[0x4];
+    flag[0] = vtstq_u64(vdupq_n_u64(k), vectMask);
+    flag[1] = vtstq_u64(vdupq_n_u64(k >> 0x2), vectMask);
+    flag[0x2] = vtstq_u64(vdupq_n_u64(k >> 0x4), vectMask);
+    flag[0x3] = vtstq_u64(vdupq_n_u64(k >> 0x6), vectMask);
+
+    res.vect_f64[0] = vbslq_f64(flag[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flag[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flag[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flag[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_mask_scale_round_ps(__m512 src, __mmask16 k, __m512 a, __m512i b, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512 res;
+    float *pa = (float *)&a;
+    int *pb = (int *)&b;
+    float *p = (float *)&res;
+    float *psrc = (float *)&src;
+    int i;
+    for (i = 0; i < 0x10; i++) {
+        if (k & (1 << i)) {
+            *(p + i) = *(pa + i) * pow(POW_BASE, *(pb + i));
+        } else {
+            *(p + i) = *(psrc + i);
+        }
+    }
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+__m512 _mm512_mask_fmadd233_round_ps(__m512 src, __mmask16 k, __m512 a, __m512 b, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512 res;
+    __m512 scale, bias;
+    scale.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 1));
+    bias.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 0));
+    scale.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 1));
+    bias.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 0));
+    scale.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 1));
+    bias.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 0));
+    scale.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 1));
+    bias.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 0));
+    res.vect_f32[0] = vmlaq_f32(bias.vect_f32[0], a.vect_f32[0], scale.vect_f32[0]);
+    res.vect_f32[1] = vmlaq_f32(bias.vect_f32[1], a.vect_f32[1], scale.vect_f32[1]);
+    res.vect_f32[0x2] = vmlaq_f32(bias.vect_f32[0x2], a.vect_f32[0x2], scale.vect_f32[0x2]);
+    res.vect_f32[0x3] = vmlaq_f32(bias.vect_f32[0x3], a.vect_f32[0x3], scale.vect_f32[0x3]);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+__m512 _mm512_fmadd233_round_ps(__m512 a, __m512 b, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512 res;
+    __m512 scale, bias;
+    scale.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 1));
+    bias.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 0));
+    scale.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 1));
+    bias.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 0));
+    scale.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 1));
+    bias.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 0));
+    scale.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 1));
+    bias.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 0));
+    res.vect_f32[0] = vmlaq_f32(bias.vect_f32[0], a.vect_f32[0], scale.vect_f32[0]);
+    res.vect_f32[1] = vmlaq_f32(bias.vect_f32[1], a.vect_f32[1], scale.vect_f32[1]);
+    res.vect_f32[0x2] = vmlaq_f32(bias.vect_f32[0x2], a.vect_f32[0x2], scale.vect_f32[0x2]);
+    res.vect_f32[0x3] = vmlaq_f32(bias.vect_f32[0x3], a.vect_f32[0x3], scale.vect_f32[0x3]);
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+__m512i _mm512_fmadd233_epi32(__m512i a, __m512i b)
+{
+    __m512i scale, bias, res;
+
+    scale.vect_s32[0] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0], 1));
+    scale.vect_s32[1] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[1], 1));
+    scale.vect_s32[0x2] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x2], 1));
+    scale.vect_s32[0x3] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x3], 1));
+
+    bias.vect_s32[0] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0], 0));
+    bias.vect_s32[1] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[1], 0));
+    bias.vect_s32[0x2] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x2], 0));
+    bias.vect_s32[0x3] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x3], 0));
+
+    res.vect_s32[0] = vmlaq_s32(a.vect_s32[0], scale.vect_s32[0], bias.vect_s32[0]);
+    res.vect_s32[1] = vmlaq_s32(a.vect_s32[1], scale.vect_s32[1], bias.vect_s32[1]);
+    res.vect_s32[0x2] = vmlaq_s32(a.vect_s32[0x2], scale.vect_s32[0x2], bias.vect_s32[0x2]);
+    res.vect_s32[0x3] = vmlaq_s32(a.vect_s32[0x3], scale.vect_s32[0x3], bias.vect_s32[0x3]);
+
+    return res;
+}
+
+__m512i _mm512_mask_fmadd233_epi32(__m512i src, __mmask16 k, __m512i a, __m512i b)
+{
+    __m512i scale, bias, res;
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    scale.vect_s32[0] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0], 1));
+    scale.vect_s32[1] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[1], 1));
+    scale.vect_s32[0x2] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x2], 1));
+    scale.vect_s32[0x3] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x3], 1));
+
+    bias.vect_s32[0] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0], 0));
+    bias.vect_s32[1] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[1], 0));
+    bias.vect_s32[0x2] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x2], 0));
+    bias.vect_s32[0x3] = vdupq_n_s32(vgetq_lane_s32(b.vect_s32[0x3], 0));
+
+    res.vect_s32[0] = vmlaq_s32(a.vect_s32[0], scale.vect_s32[0], bias.vect_s32[0]);
+    res.vect_s32[1] = vmlaq_s32(a.vect_s32[1], scale.vect_s32[1], bias.vect_s32[1]);
+    res.vect_s32[0x2] = vmlaq_s32(a.vect_s32[0x2], scale.vect_s32[0x2], bias.vect_s32[0x2]);
+    res.vect_s32[0x3] = vmlaq_s32(a.vect_s32[0x3], scale.vect_s32[0x3], bias.vect_s32[0x3]);
+
+    res.vect_s32[0] = vbslq_s32(flag[0], res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flag[1], res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flag[0x2], res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flag[0x3], res.vect_s32[0x3], src.vect_s32[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_fmadd233_ps(__m512 a, __m512 b)
+{
+    __m512 scale, bias, res;
+
+    scale.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 1));
+    scale.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 1));
+    scale.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 1));
+    scale.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 1));
+
+    bias.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 0));
+    bias.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 0));
+    bias.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 0));
+    bias.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 0));
+
+    res.vect_f32[0] = vmlaq_f32(a.vect_f32[0], scale.vect_f32[0], bias.vect_f32[0]);
+    res.vect_f32[1] = vmlaq_f32(a.vect_f32[1], scale.vect_f32[1], bias.vect_f32[1]);
+    res.vect_f32[0x2] = vmlaq_f32(a.vect_f32[0x2], scale.vect_f32[0x2], bias.vect_f32[0x2]);
+    res.vect_f32[0x3] = vmlaq_f32(a.vect_f32[0x3], scale.vect_f32[0x3], bias.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_mask_fmadd233_ps(__m512 src, __mmask16 k, __m512 a, __m512 b)
+{
+    __m512 scale, bias, res;
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    scale.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 1));
+    scale.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 1));
+    scale.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 1));
+    scale.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 1));
+
+    bias.vect_f32[0] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0], 0));
+    bias.vect_f32[1] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[1], 0));
+    bias.vect_f32[0x2] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x2], 0));
+    bias.vect_f32[0x3] = vdupq_n_f32(vgetq_lane_f32(b.vect_f32[0x3], 0));
+
+    res.vect_f32[0] = vmlaq_f32(a.vect_f32[0], scale.vect_f32[0], bias.vect_f32[0]);
+    res.vect_f32[1] = vmlaq_f32(a.vect_f32[1], scale.vect_f32[1], bias.vect_f32[1]);
+    res.vect_f32[0x2] = vmlaq_f32(a.vect_f32[0x2], scale.vect_f32[0x2], bias.vect_f32[0x2]);
+    res.vect_f32[0x3] = vmlaq_f32(a.vect_f32[0x3], scale.vect_f32[0x3], bias.vect_f32[0x3]);
+
+    res.vect_f32[0] = vbslq_f32(flag[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flag[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flag[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flag[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_addn_ps(__m512 a, __m512 b)
+{
+    a.vect_f32[0] = vnegq_f32(vaddq_f32(a.vect_f32[0], b.vect_f32[0]));
+    a.vect_f32[1] = vnegq_f32(vaddq_f32(a.vect_f32[1], b.vect_f32[1]));
+    a.vect_f32[0x2] = vnegq_f32(vaddq_f32(a.vect_f32[0x2], b.vect_f32[0x2]));
+    a.vect_f32[0x3] = vnegq_f32(vaddq_f32(a.vect_f32[0x3], b.vect_f32[0x3]));
+    return a;
+}
+
+__m512d _mm512_addn_pd(__m512d a, __m512d b)
+{
+    a.vect_f64[0] = vnegq_f64(vaddq_f64(a.vect_f64[0], b.vect_f64[0]));
+    a.vect_f64[1] = vnegq_f64(vaddq_f64(a.vect_f64[1], b.vect_f64[1]));
+    a.vect_f64[0x2] = vnegq_f64(vaddq_f64(a.vect_f64[0x2], b.vect_f64[0x2]));
+    a.vect_f64[0x3] = vnegq_f64(vaddq_f64(a.vect_f64[0x3], b.vect_f64[0x3]));
+    return a;
+}
+
+__m512 _mm512_addn_round_ps(__m512 a, __m512 b, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    a.vect_f32[0] = vnegq_f32(vaddq_f32(a.vect_f32[0], b.vect_f32[0]));
+    a.vect_f32[1] = vnegq_f32(vaddq_f32(a.vect_f32[1], b.vect_f32[1]));
+    a.vect_f32[0x2] = vnegq_f32(vaddq_f32(a.vect_f32[0x2], b.vect_f32[0x2]));
+    a.vect_f32[0x3] = vnegq_f32(vaddq_f32(a.vect_f32[0x3], b.vect_f32[0x3]));
+
+    asm_set_fpcr_rounding_mode(lastMode);
+    return a;
+}
+
+__m512d _mm512_addn_round_pd(__m512d a, __m512d b, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    a.vect_f64[0] = vnegq_f64(vaddq_f64(a.vect_f64[0], b.vect_f64[0]));
+    a.vect_f64[1] = vnegq_f64(vaddq_f64(a.vect_f64[1], b.vect_f64[1]));
+    a.vect_f64[0x2] = vnegq_f64(vaddq_f64(a.vect_f64[0x2], b.vect_f64[0x2]));
+    a.vect_f64[0x3] = vnegq_f64(vaddq_f64(a.vect_f64[0x3], b.vect_f64[0x3]));
+    asm_set_fpcr_rounding_mode(lastMode);
+    return a;
+}
+
+__m512 _mm512_mask_addn_round_ps(__m512 src, __mmask16 k, __m512 a, __m512 b, int rounding)
+{
+    __m512 res;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res = _mm512_addn_round_ps(a, b, rounding);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_addn_round_pd(__m512d src, __mmask8 k, __m512d a, __m512d b, int rounding)
+{
+    __m512d res;
+    res = _mm512_addn_round_pd(a, b, rounding);
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_addn_pd(__m512d src, __mmask8 k, __m512d v2, __m512d v3)
+{
+    uint64x2_t flag[0x4];
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectImm = vdupq_n_u64(k);
+
+    flag[0] = vtstq_u64(vectImm, vectMask);
+    flag[1] = vtstq_u64(vshrq_n_u64(vectImm, 0x2), vectMask);
+    flag[0x2] = vtstq_u64(vshrq_n_u64(vectImm, 0x4), vectMask);
+    flag[0x3] = vtstq_u64(vshrq_n_u64(vectImm, 0x6), vectMask);
+
+    v2.vect_f64[0] = vnegq_f64(vaddq_f64(v2.vect_f64[0], v3.vect_f64[0]));
+    v2.vect_f64[1] = vnegq_f64(vaddq_f64(v2.vect_f64[1], v3.vect_f64[1]));
+    v2.vect_f64[0x2] = vnegq_f64(vaddq_f64(v2.vect_f64[0x2], v3.vect_f64[0x2]));
+    v2.vect_f64[0x3] = vnegq_f64(vaddq_f64(v2.vect_f64[0x3], v3.vect_f64[0x3]));
+
+    v2.vect_f64[0] = vbslq_f64(flag[0], v2.vect_f64[0], src.vect_f64[0]);
+    v2.vect_f64[1] = vbslq_f64(flag[1], v2.vect_f64[1], src.vect_f64[1]);
+    v2.vect_f64[0x2] = vbslq_f64(flag[0x2], v2.vect_f64[0x2], src.vect_f64[0x2]);
+    v2.vect_f64[0x3] = vbslq_f64(flag[0x3], v2.vect_f64[0x3], src.vect_f64[0x3]);
+
+    return v2;
+}
+
+__m512 _mm512_mask_addn_ps(__m512 src, __mmask16 k, __m512 v2, __m512 v3)
+{
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    v2.vect_f32[0] = vnegq_f32(vaddq_f32(v2.vect_f32[0], v3.vect_f32[0]));
+    v2.vect_f32[1] = vnegq_f32(vaddq_f32(v2.vect_f32[1], v3.vect_f32[1]));
+    v2.vect_f32[0x2] = vnegq_f32(vaddq_f32(v2.vect_f32[0x2], v3.vect_f32[0x2]));
+    v2.vect_f32[0x3] = vnegq_f32(vaddq_f32(v2.vect_f32[0x3], v3.vect_f32[0x3]));
+
+    v2.vect_f32[0] = vbslq_f32(flag[0], v2.vect_f32[0], src.vect_f32[0]);
+    v2.vect_f32[1] = vbslq_f32(flag[1], v2.vect_f32[1], src.vect_f32[1]);
+    v2.vect_f32[0x2] = vbslq_f32(flag[0x2], v2.vect_f32[0x2], src.vect_f32[0x2]);
+    v2.vect_f32[0x3] = vbslq_f32(flag[0x3], v2.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return v2;
+}
+
+__m512i _mm512_sbb_epi32(__m512i v2, __mmask16 k, __m512i v3, __mmask16 *borrow)
+{
+    __m512i res, tmp, carry;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+    tmp.vect_s32[0] = vsubq_s32(v2.vect_s32[0], v3.vect_s32[0]);
+    tmp.vect_s32[1] = vsubq_s32(v2.vect_s32[1], v3.vect_s32[1]);
+    tmp.vect_s32[0x2] = vsubq_s32(v2.vect_s32[0x2], v3.vect_s32[0x2]);
+    tmp.vect_s32[0x3] = vsubq_s32(v2.vect_s32[0x3], v3.vect_s32[0x3]);
+    res.vect_s32[0] = vbslq_s32(flagK[0], vsubq_s32(tmp.vect_s32[0], vdupq_n_s32(1)), tmp.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], vsubq_s32(tmp.vect_s32[1], vdupq_n_s32(1)), tmp.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], vsubq_s32(tmp.vect_s32[0x2], vdupq_n_s32(1)), tmp.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], vsubq_s32(tmp.vect_s32[0x3], vdupq_n_s32(1)), tmp.vect_s32[0x3]);
+    carry.vect_u32[0] =
+        vbslq_u32(flagK[0], vcleq_u32(v2.vect_u32[0], v3.vect_u32[0]), vcltq_u32(v2.vect_u32[0], v3.vect_u32[0]));
+    carry.vect_u32[1] =
+        vbslq_u32(flagK[1], vcleq_u32(v2.vect_u32[1], v3.vect_u32[1]), vcltq_u32(v2.vect_u32[1], v3.vect_u32[1]));
+    carry.vect_u32[0x2] = vbslq_u32(flagK[0x2], vcleq_u32(v2.vect_u32[0x2], v3.vect_u32[0x2]),
+        vcltq_u32(v2.vect_u32[0x2], v3.vect_u32[0x2]));
+    carry.vect_u32[0x3] = vbslq_u32(flagK[0x3], vcleq_u32(v2.vect_u32[0x3], v3.vect_u32[0x3]),
+        vcltq_u32(v2.vect_u32[0x3], v3.vect_u32[0x3]));
+    PICK_HB_32x16(carry, borrow);
+    return res;
+}
+
+__m512i _mm512_mask_sbb_epi32(__m512i v2, __mmask16 k1, __mmask16 k2, __m512i v3, __mmask16 *borrow)
+{
+    __m512i res = _mm512_sbb_epi32(v2, k2, v3, borrow);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k1);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+    res.vect_s32[0] = vbslq_s32(flagK[0], res.vect_s32[0], v2.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], res.vect_s32[1], v2.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], res.vect_s32[0x2], v2.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], res.vect_s32[0x3], v2.vect_s32[0x3]);
+    return res;
+}
+
+__m512i _mm512_sbbr_epi32(__m512i v2, __mmask16 k, __m512i v3, __mmask16 *borrow)
+{
+    __m512i res = _mm512_sbb_epi32(v3, k, v2, borrow);
+    return res;
+}
+
+__m512i _mm512_mask_sbbr_epi32(__m512i v2, __mmask16 k1, __mmask16 k2, __m512i v3, __mmask16 *borrow)
+{
+    __m512i res = _mm512_mask_sbb_epi32(v3, k1, k2, v2, borrow);
+    return res;
+}
+
+__m512i _mm512_mask_adc_epi32(__m512i v2, __mmask16 k1, __mmask16 k2, __m512i v3, __mmask16 *k2_res)
+{
+    int i;
+    __m512i res;
+    uint32_t *pres = (uint32_t *)&res;
+    uint32_t *pv2 = (uint32_t *)&v2;
+    uint32_t *pv3 = (uint32_t *)&v3;
+    *k2_res = 0;
+
+    for (i = 0; i < 0x10; ++i) {
+        if (k1 & (1 << i)) {
+            uint64_t x = (uint64_t)pv2[i] + pv3[i] + ((k2 & (1 << i)) ? 1 : 0);
+            pres[i] = (uint32_t)x;
+            if (pres[i] != x) {
+                (*k2_res) |= (1 << i);
+            }
+        } else {
+            pres[i] = pv2[i];
+        }
+    }
+    return res;
+}
+
+__m512i _mm512_adc_epi32(__m512i v2, __mmask16 k2, __m512i v3, __mmask16 *k2_res)
+{
+    int i;
+    __m512i res;
+    uint32_t *pres = (uint32_t *)&res;
+    uint32_t *pv2 = (uint32_t *)&v2;
+    uint32_t *pv3 = (uint32_t *)&v3;
+    *k2_res = 0;
+
+    for (i = 0; i < 0x10; ++i) {
+        uint64_t x = (uint64_t)pv2[i] + pv3[i] + ((k2 & (1 << i)) ? 1 : 0);
+        pres[i] = (uint32_t)x;
+        if (pres[i] != x) {
+            (*k2_res) |= (1 << i);
+        }
+    }
+
+    return res;
+}
+
+__m128 _mm_dpbf16_ps(__m128 src, __m128bh a, __m128bh b)
+{
+    __m128 res;
+    float tmp[0x4];
+    int i;
+    float16_t *pa = a.vect_bf16;
+    float16_t *pb = b.vect_bf16;
+    for (i = 0; i < 0x4; i++) {
+        tmp[i] = make_fp32(*(pa + i * 0x2)) * make_fp32(*(pb + i * 0x2));
+        tmp[i] += make_fp32(*(pa + i * 0x2 + 1)) * make_fp32(*(pb + i * 0x2 + 1));
+    }
+    res.vect_f32 = vaddq_f32(src.vect_f32, vld1q_f32(tmp));
+    return res;
+}
+
+__m128 _mm_mask_dpbf16_ps(__m128 src, __mmask8 k, __m128bh a, __m128bh b)
+{
+    __m128 res = _mm_dpbf16_ps(src, a, b);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK = vtstq_u32(vectK, mask);
+    res.vect_f32 = vbslq_f32(flagK, res.vect_f32, src.vect_f32);
+    return res;
+}
+
+__m128 _mm_maskz_dpbf16_ps(__mmask8 k, __m128 src, __m128bh a, __m128bh b)
+{
+    __m128 res = _mm_dpbf16_ps(src, a, b);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK = vtstq_u32(vectK, mask);
+    res.vect_f32 = vbslq_f32(flagK, res.vect_f32, vdupq_n_f32(0.0f));
+    return res;
+}
+
+__m256 _mm256_maskz_dpbf16_ps(__mmask8 k, __m256 src, __m256bh a, __m256bh b)
+{
+    __m256 res;
+    res.vect_f128[0] = _mm_maskz_dpbf16_ps(k, src.vect_f128[0], a.vect_f128[0], b.vect_f128[0]);
+    res.vect_f128[1] = _mm_maskz_dpbf16_ps(k >> 0x4, src.vect_f128[1], a.vect_f128[1], b.vect_f128[1]);
+    return res;
+}
+
+__m256 _mm256_mask_dpbf16_ps(__m256 src, __mmask8 k, __m256bh a, __m256bh b)
+{
+    __m256 res;
+    res.vect_f128[0] = _mm_mask_dpbf16_ps(src.vect_f128[0], k, a.vect_f128[0], b.vect_f128[0]);
+    res.vect_f128[1] = _mm_mask_dpbf16_ps(src.vect_f128[1], k >> 0x4, a.vect_f128[1], b.vect_f128[1]);
+    return res;
+}
+
+__m512 _mm512_mask_dpbf16_ps(__m512 src, __mmask16 k, __m512bh a, __m512bh b)
+{
+    __m512 res;
+    res.vect_f256[0] = _mm256_mask_dpbf16_ps(src.vect_f256[0], k, a.vect_f256[0], b.vect_f256[0]);
+    res.vect_f256[1] = _mm256_mask_dpbf16_ps(src.vect_f256[1], k >> 0x8, a.vect_f256[1], b.vect_f256[1]);
+    return res;
+}
+
+__m512 _mm512_dpbf16_ps(__m512 src, __m512bh a, __m512bh b)
+{
+    __m512 res;
+    res.vect_f256[0] = _mm256_dpbf16_ps(src.vect_f256[0], a.vect_f256[0], b.vect_f256[0]);
+    res.vect_f256[1] = _mm256_dpbf16_ps(src.vect_f256[1], a.vect_f256[1], b.vect_f256[1]);
+    return res;
+}
+
+__m512 _mm512_maskz_dpbf16_ps(__mmask16 k, __m512 src, __m512bh a, __m512bh b)
+{
+    __m512 res;
+    res.vect_f256[0] = _mm256_maskz_dpbf16_ps(k, src.vect_f256[0], a.vect_f256[0], b.vect_f256[0]);
+    res.vect_f256[1] = _mm256_maskz_dpbf16_ps(k >> 0x8, src.vect_f256[1], a.vect_f256[1], b.vect_f256[1]);
+    return res;
+}
+
+__m512 _mm512_maskz_exp2a23_round_ps(__mmask16 k, __m512 a, int sae)
+{
+    (void)sae;
+    __m512 res = _mm512_exp2a23_ps(a);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], vdupq_n_f32(0.0));
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], vdupq_n_f32(0.0));
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], vdupq_n_f32(0.0));
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], vdupq_n_f32(0.0));
+    return res;
+}
+
+__m512d _mm512_maskz_exp2a23_round_pd(__mmask8 k, __m512d a, int sae)
+{
+    (void)sae;
+    __m512d res = _mm512_exp2a23_pd(a);
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], vdupq_n_f64(0.0));
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], vdupq_n_f64(0.0));
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], vdupq_n_f64(0.0));
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], vdupq_n_f64(0.0));
+    return res;
+}
+
+__m512 _mm512_mask_exp2a23_round_ps(__m512 src, __mmask16 k, __m512 a, int sae)
+{
+    (void)sae;
+    __m512 res = _mm512_exp2a23_ps(a);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_exp2a23_round_pd(__m512d src, __mmask8 k, __m512d a, int sae)
+{
+    (void)sae;
+    __m512d res = _mm512_exp2a23_pd(a);
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512 _mm512_exp2a23_round_ps(__m512 a, int sae)
+{
+    (void)sae;
+    return _mm512_exp2a23_ps(a);
+}
+
+__m512d _mm512_exp2a23_round_pd(__m512d a, int sae)
+{
+    (void)sae;
+    return _mm512_exp2a23_pd(a);
+}
+
+__m512d _mm512_exp2a23_pd(__m512d a)
+{
+    __m512d res;
+    float64x2_t flag = vdupq_n_f64(POW_BASE);
+    __m128d tmp;
+    tmp.vect_f64 = flag;
+    res.vect_f128[0] = _mm_pow_pd(tmp, a.vect_f128[0]);
+    res.vect_f128[1] = _mm_pow_pd(tmp, a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_pow_pd(tmp, a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_pow_pd(tmp, a.vect_f128[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_exp2a23_pd(__m512d src, __mmask8 k, __m512d a)
+{
+    uint64x2_t vectMask;
+    uint64x2_t vectImm[0x4];
+    __m512d res;
+    res = _mm512_exp2a23_pd(a);
+    vectMask = vld1q_u64(g_mask_epi64);
+    vectImm[0] = vdupq_n_u64(k);
+    vectImm[1] = vdupq_n_u64(k >> 0x4);
+    vectImm[0x2] = vdupq_n_u64(k >> 0x8);
+    vectImm[0x3] = vdupq_n_u64(k >> 0xC);
+    res.vect_f64[0] = vbslq_f64(vtstq_u64(vectImm[0], vectMask), res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(vtstq_u64(vectImm[1], vectMask), res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(vtstq_u64(vectImm[0x2], vectMask), res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(vtstq_u64(vectImm[0x3], vectMask), res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512d _mm512_maskz_exp2a23_pd(__mmask8 k, __m512d a)
+{
+    return _mm512_mask_exp2a23_pd(_mm_setzero_f512_pd(), k, a);
+}
+
+__m512 _mm512_exp2a23_ps(__m512 a)
+{
+    __m512 res;
+    float32x4_t flag = vdupq_n_f32(2.0f);
+    __m128 tmp;
+    tmp.vect_f32 = flag;
+    res.vect_f128[0] = _mm_pow_ps(tmp, a.vect_f128[0]);
+    res.vect_f128[1] = _mm_pow_ps(tmp, a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_pow_ps(tmp, a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_pow_ps(tmp, a.vect_f128[0x3]);
+    return res;
+}
+
+__m512 _mm512_mask_exp2a23_ps(__m512 src, __mmask16 k, __m512 a)
+{
+    uint32x4_t vectMask;
+    uint32x4_t vectImm[0x4];
+    __m512 res;
+    res = _mm512_exp2a23_ps(a);
+    vectMask = vld1q_u32(g_mask_epi32);
+    vectImm[0] = vdupq_n_u32(k);
+    vectImm[1] = vdupq_n_u32(k >> 0x4);
+    vectImm[0x2] = vdupq_n_u32(k >> 0x8);
+    vectImm[0x3] = vdupq_n_u32(k >> 0xC);
+    res.vect_f32[0] = vbslq_f32(vtstq_u32(vectImm[0], vectMask), res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(vtstq_u32(vectImm[1], vectMask), res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(vtstq_u32(vectImm[0x2], vectMask), res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(vtstq_u32(vectImm[0x3], vectMask), res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512 _mm512_maskz_exp2a23_ps(__mmask16 k, __m512 a)
+{
+    return _mm512_mask_exp2a23_ps(_mm_setzero_f512_ps(), k, a);
+}
+
+__m128 _mm_rsqrt28_ss(__m128 a, __m128 b)
+{
+    __m128 res = _mm_rsqrt14_ps(b);
+    uint32x4_t flag = vld1q_u32(g_mask_load_si32);
+    res.vect_f32 = vbslq_f32(flag, res.vect_f32, a.vect_f32);
+    return res;
+}
+
+__m128d _mm_rsqrt28_sd(__m128d a, __m128d b)
+{
+    __m128d res = _mm_rsqrt14_pd(b);
+    uint64x2_t flag = vld1q_u64(g_mask_load_si64);
+    res.vect_f64 = vbslq_f64(flag, res.vect_f64, a.vect_f64);
+    return res;
+}
+
+__m128 _mm_rsqrt28_round_ss(__m128 a, __m128 b, int sae)
+{
+    (void)sae;
+    __m128 res = _mm_rsqrt14_ps(b);
+    uint32x4_t flag = vld1q_u32(g_mask_load_si32);
+    res.vect_f32 = vbslq_f32(flag, res.vect_f32, a.vect_f32);
+    return res;
+}
+
+__m128d _mm_rsqrt28_round_sd(__m128d a, __m128d b, int sae)
+{
+    (void)sae;
+    __m128d res = _mm_rsqrt14_pd(b);
+    uint64x2_t flag = vld1q_u64(g_mask_load_si64);
+    res.vect_f64 = vbslq_f64(flag, res.vect_f64, a.vect_f64);
+    return res;
+}
+
+__m128 _mm_maskz_rsqrt28_ss(__mmask8 k, __m128 a, __m128 b)
+{
+    __m128 res = _mm_rsqrt14_ps(b);
+    uint32x4_t flag = vld1q_u32(g_mask_load_si32);
+
+    if (k & 1) {
+        res.vect_f32 = vbslq_f32(flag, res.vect_f32, a.vect_f32);
+    } else {
+        res.vect_f32 = vbslq_f32(flag, vdupq_n_f32(0.0f), a.vect_f32);
+    }
+    return res;
+}
+
+__m128d _mm_maskz_rsqrt28_sd(__mmask8 k, __m128d a, __m128d b)
+{
+    __m128d res = _mm_rsqrt14_pd(b);
+    uint64x2_t flag = vld1q_u64(g_mask_load_si64);
+
+    if (k & 1) {
+        res.vect_f64 = vbslq_f64(flag, res.vect_f64, a.vect_f64);
+    } else {
+        res.vect_f64 = vbslq_f64(flag, vdupq_n_f64(0.0), a.vect_f64);
+    }
+    return res;
+}
+
+__m128 _mm_maskz_rsqrt28_round_ss(__mmask8 k, __m128 a, __m128 b, int sae)
+{
+    (void)sae;
+    __m128 res = _mm_rsqrt14_ps(b);
+    uint32x4_t flag = vld1q_u32(g_mask_load_si32);
+
+    if (k & 1) {
+        res.vect_f32 = vbslq_f32(flag, res.vect_f32, a.vect_f32);
+    } else {
+        res.vect_f32 = vbslq_f32(flag, vdupq_n_f32(0.0f), a.vect_f32);
+    }
+    return res;
+}
+
+__m128d _mm_maskz_rsqrt28_round_sd(__mmask8 k, __m128d a, __m128d b, int sae)
+{
+    (void)sae;
+    __m128d res = _mm_rsqrt14_pd(b);
+    uint64x2_t flag = vld1q_u64(g_mask_load_si64);
+
+    if (k & 1) {
+        res.vect_f64 = vbslq_f64(flag, res.vect_f64, a.vect_f64);
+    } else {
+        res.vect_f64 = vbslq_f64(flag, vdupq_n_f64(0.0), a.vect_f64);
+    }
+    return res;
+}
+
+__m128 _mm_mask_rsqrt28_ss(__m128 src, __mmask8 k, __m128 a, __m128 b)
+{
+    __m128 res = _mm_rsqrt14_ps(b);
+    uint32x4_t flag = vld1q_u32(g_mask_load_si32);
+
+    if (k & 1) {
+        res.vect_f32 = vbslq_f32(flag, res.vect_f32, a.vect_f32);
+    } else {
+        res.vect_f32 = vbslq_f32(flag, src.vect_f32, a.vect_f32);
+    }
+    return res;
+}
+
+__m128d _mm_mask_rsqrt28_sd(__m128d src, __mmask8 k, __m128d a, __m128d b)
+{
+    __m128d res = _mm_rsqrt14_pd(b);
+    uint64x2_t flag = vld1q_u64(g_mask_load_si64);
+
+    if (k & 1) {
+        res.vect_f64 = vbslq_f64(flag, res.vect_f64, a.vect_f64);
+    } else {
+        res.vect_f64 = vbslq_f64(flag, src.vect_f64, a.vect_f64);
+    }
+    return res;
+}
+
+__m128 _mm_mask_rsqrt28_round_ss(__m128 src, __mmask8 k, __m128 a, __m128 b, int sae)
+{
+    (void)sae;
+    __m128 res = _mm_rsqrt14_ps(b);
+    uint32x4_t flag = vld1q_u32(g_mask_load_si32);
+
+    if (k & 1) {
+        res.vect_f32 = vbslq_f32(flag, res.vect_f32, a.vect_f32);
+    } else {
+        res.vect_f32 = vbslq_f32(flag, src.vect_f32, a.vect_f32);
+    }
+    return res;
+}
+
+__m128d _mm_mask_rsqrt28_round_sd(__m128d src, __mmask8 k, __m128d a, __m128d b, int sae)
+{
+    (void)sae;
+    __m128d res = _mm_rsqrt14_pd(b);
+    uint64x2_t flag = vld1q_u64(g_mask_load_si64);
+
+    if (k & 1) {
+        res.vect_f64 = vbslq_f64(flag, res.vect_f64, a.vect_f64);
+    } else {
+        res.vect_f64 = vbslq_f64(flag, src.vect_f64, a.vect_f64);
+    }
+    return res;
+}
+
+__m512 _mm512_rsqrt28_round_ps(__m512 a, int sae)
+{
+    (void)sae;
+    __m512 res;
+    res.vect_f128[0] = _mm_rsqrt14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_ps(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512d _mm512_rsqrt28_round_pd(__m512d a, int sae)
+{
+    (void)sae;
+    __m512d res;
+    res.vect_f128[0] = _mm_rsqrt14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_pd(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512 _mm512_rsqrt28_ps(__m512 a)
+{
+    __m512 res;
+    res.vect_f128[0] = _mm_rsqrt14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_ps(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512d _mm512_rsqrt28_pd(__m512d a)
+{
+    __m512d res;
+    res.vect_f128[0] = _mm_rsqrt14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_pd(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512 _mm512_maskz_rsqrt28_round_ps(__mmask16 k, __m512 a, int sae)
+{
+    (void)sae;
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], vdupq_n_f32(0.0f));
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], vdupq_n_f32(0.0f));
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], vdupq_n_f32(0.0f));
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], vdupq_n_f32(0.0f));
+    return res;
+}
+
+__m512d _mm512_maskz_rsqrt28_round_pd(__mmask8 k, __m512d a, int sae)
+{
+    (void)sae;
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], vdupq_n_f64(0.0));
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], vdupq_n_f64(0.0));
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], vdupq_n_f64(0.0));
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], vdupq_n_f64(0.0));
+    return res;
+}
+
+__m512 _mm512_maskz_rsqrt28_ps(__mmask16 k, __m512 a)
+{
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], vdupq_n_f32(0.0f));
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], vdupq_n_f32(0.0f));
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], vdupq_n_f32(0.0f));
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], vdupq_n_f32(0.0f));
+    return res;
+}
+
+__m512d _mm512_maskz_rsqrt28_pd(__mmask8 k, __m512d a)
+{
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], vdupq_n_f64(0.0));
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], vdupq_n_f64(0.0));
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], vdupq_n_f64(0.0));
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], vdupq_n_f64(0.0));
+    return res;
+}
+
+__m512 _mm512_mask_rsqrt28_round_ps(__m512 src, __mmask16 k, __m512 a, int sae)
+{
+    (void)sae;
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_rsqrt28_round_pd(__m512d src, __mmask8 k, __m512d a, int sae)
+{
+    (void)sae;
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512 _mm512_mask_rsqrt28_ps(__m512 src, __mmask16 k, __m512 a)
+{
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_rsqrt28_pd(__m512d src, __mmask8 k, __m512d a)
+{
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rsqrt14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rsqrt14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rsqrt14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rsqrt14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m128d _mm_rcp28_sd(__m128d a, __m128d b)
+{
+    __m128d res = a;
+    float64_t tempValue = vgetq_lane_f64(b.vect_f64, 0);
+    res.vect_f64 = vsetq_lane_f64(1.0 / tempValue, res.vect_f64, 0);
+    return res;
+}
+
+__m128d _mm_mask_rcp28_sd(__m128d src, __mmask8 k, __m128d a, __m128d b)
+{
+    __m128d res = _mm_rcp28_sd(a, b);
+
+    if (!(k & 0x01)) {
+        res.vect_f64 = vsetq_lane_f64(vgetq_lane_f64(src.vect_f64, 0), res.vect_f64, 0);
+    }
+
+    return res;
+}
+
+__m128d _mm_maskz_rcp28_sd(__mmask8 k, __m128d a, __m128d b)
+{
+    return _mm_mask_rcp28_sd(_mm_setzero_pd(), k, a, b);
+}
+
+__m128d _mm_rcp28_round_sd(__m128d a, __m128d b, int sae)
+{
+    (void)sae;
+    return _mm_rcp28_sd(a, b);
+}
+
+__m128d _mm_mask_rcp28_round_sd(__m128d src, __mmask8 k, __m128d a, __m128d b, int sae)
+{
+    (void)sae;
+    return _mm_mask_rcp28_sd(src, k, a, b);
+}
+
+__m128d _mm_maskz_rcp28_round_sd(__mmask8 k, __m128d a, __m128d b, int sae)
+{
+    (void)sae;
+    return _mm_maskz_rcp28_sd(k, a, b);
+}
+
+__m128 _mm_rcp28_ss(__m128 a, __m128 b)
+{
+    __m128 res = a;
+    float32_t tempValue = vgetq_lane_f32(b.vect_f32, 0);
+    res.vect_f32 = vsetq_lane_f32(1.0f / tempValue, res.vect_f32, 0);
+    return res;
+}
+
+__m128 _mm_mask_rcp28_ss(__m128 src, __mmask8 k, __m128 a, __m128 b)
+{
+    __m128 res = _mm_rcp28_ss(a, b);
+
+    if (!(k & 0x01)) {
+        res.vect_f32 = vsetq_lane_f32(vgetq_lane_f32(src.vect_f32, 0), res.vect_f32, 0);
+    }
+
+    return res;
+}
+
+__m128 _mm_maskz_rcp28_ss(__mmask8 k, __m128 a, __m128 b)
+{
+    return _mm_mask_rcp28_ss(_mm_setzero_ps(), k, a, b);
+}
+
+__m128 _mm_rcp28_round_ss(__m128 a, __m128 b, int sae)
+{
+    (void)sae;
+    return _mm_rcp28_ss(a, b);
+}
+
+__m128 _mm_mask_rcp28_round_ss(__m128 src, __mmask8 k, __m128 a, __m128 b, int sae)
+{
+    (void)sae;
+    return _mm_mask_rcp28_ss(src, k, a, b);
+}
+
+__m128 _mm_maskz_rcp28_round_ss(__mmask8 k, __m128 a, __m128 b, int sae)
+{
+    (void)sae;
+    return _mm_maskz_rcp28_ss(k, a, b);
+}
+
+__m512 _mm512_mask_rcp28_round_ps(__m512 src, __mmask16 k, __m512 a, int sae)
+{
+    (void)sae;
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_rcp28_round_pd(__m512d src, __mmask8 k, __m512d a, int sae)
+{
+    (void)sae;
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rcp14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512 _mm512_mask_rcp28_ps(__m512 src, __mmask16 k, __m512 a)
+{
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_rcp28_pd(__m512d src, __mmask8 k, __m512d a)
+{
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rcp14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512 _mm512_rcp28_round_ps(__m512 a, int sae)
+{
+    (void)sae;
+    __m512 res;
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512d _mm512_rcp28_round_pd(__m512d a, int sae)
+{
+    (void)sae;
+    __m512d res;
+    res.vect_f128[0] = _mm_rcp14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_pd(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512 _mm512_rcp28_ps(__m512 a)
+{
+    __m512 res;
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512d _mm512_rcp28_pd(__m512d a)
+{
+    __m512d res;
+    res.vect_f128[0] = _mm_rcp14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_pd(a.vect_f128[0x3]);
+    return res;
+}
+
+__m512 _mm512_maskz_rcp28_round_ps(__mmask16 k, __m512 a, int sae)
+{
+    (void)sae;
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], vdupq_n_f32(0.0f));
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], vdupq_n_f32(0.0f));
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], vdupq_n_f32(0.0f));
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], vdupq_n_f32(0.0f));
+    return res;
+}
+
+__m512d _mm512_maskz_rcp28_round_pd(__mmask8 k, __m512d a, int sae)
+{
+    (void)sae;
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rcp14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], vdupq_n_f64(0.0));
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], vdupq_n_f64(0.0));
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], vdupq_n_f64(0.0));
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], vdupq_n_f64(0.0));
+    return res;
+}
+
+__m512 _mm512_maskz_rcp28_ps(__mmask16 k, __m512 a)
+{
+    __m512 res;
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f128[0] = _mm_rcp14_ps(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_ps(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_ps(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_ps(a.vect_f128[0x3]);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], vdupq_n_f32(0.0f));
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], vdupq_n_f32(0.0f));
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], vdupq_n_f32(0.0f));
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], vdupq_n_f32(0.0f));
+    return res;
+}
+
+__m512d _mm512_maskz_rcp28_pd(__mmask8 k, __m512d a)
+{
+    __m512d res;
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f128[0] = _mm_rcp14_pd(a.vect_f128[0]);
+    res.vect_f128[1] = _mm_rcp14_pd(a.vect_f128[1]);
+    res.vect_f128[0x2] = _mm_rcp14_pd(a.vect_f128[0x2]);
+    res.vect_f128[0x3] = _mm_rcp14_pd(a.vect_f128[0x3]);
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], vdupq_n_f64(0.0));
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], vdupq_n_f64(0.0));
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], vdupq_n_f64(0.0));
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], vdupq_n_f64(0.0));
+    return res;
+}
+
+__m512 _mm512_mask_extloadunpacklo_ps(__m512 src, __mmask16 k, void const * mt, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    __m512 res = _mm512_extloadunpacklo_ps(src, mt, conv, hint);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_extloadunpacklo_pd(__m512d src, __mmask8 k, void const * mt, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    __m512d res = _mm512_extloadunpacklo_pd(src, mt, conv, hint);
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_extloadunpacklo_epi64(__m512i src, __mmask8 k, void const * mt, _MM_UPCONV_EPI64_ENUM conv,
+    int hint)
+{
+    __m512i res = _mm512_extloadunpacklo_epi64(src, mt, conv, hint);
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_s64[0] = vbslq_s64(flagK[0], res.vect_s64[0], src.vect_s64[0]);
+    res.vect_s64[1] = vbslq_s64(flagK[1], res.vect_s64[1], src.vect_s64[1]);
+    res.vect_s64[0x2] = vbslq_s64(flagK[0x2], res.vect_s64[0x2], src.vect_s64[0x2]);
+    res.vect_s64[0x3] = vbslq_s64(flagK[0x3], res.vect_s64[0x3], src.vect_s64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_extloadunpacklo_epi32(__m512i src, __mmask16 k, void const * mt, _MM_UPCONV_EPI32_ENUM conv,
+    int hint)
+{
+    __m512i res = _mm512_extloadunpacklo_epi32(src, mt, conv, hint);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_s32[0] = vbslq_s32(flagK[0], res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], res.vect_s32[0x3], src.vect_s32[0x3]);
+    return res;
+}
+
+__m512 _mm512_extloadunpacklo_ps(__m512 src, void const * mt, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512 res = src;
+    float tmp[0x10] = { 0.0f };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_PS_NONE:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((float const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_FLOAT16:
+            break;
+        case _MM_UPCONV_PS_UINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_SINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_UINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned short const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_SINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((short const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_f32[0] = vld1q_f32((const float32_t *)tmp);
+    res.vect_f32[1] = vld1q_f32((const float32_t *)tmp + 0x4);
+    res.vect_f32[0x2] = vld1q_f32((const float32_t *)tmp + 0x8);
+    res.vect_f32[0x3] = vld1q_f32((const float32_t *)tmp + 0xC);
+    return res;
+}
+
+__m512d _mm512_extloadunpacklo_pd(__m512d src, void const * mt, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512d res = src;
+    float64_t tmp[0x8] = { 0.0 };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_PD_NONE:
+            for (i = 0; i < 0x8; i++) {
+                tmp[i] = *((float64_t const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_f64[0] = vld1q_f64((const float64_t *)tmp);
+    res.vect_f64[1] = vld1q_f64((const float64_t *)tmp + 0x2);
+    res.vect_f64[0x2] = vld1q_f64((const float64_t *)tmp + 0x4);
+    res.vect_f64[0x3] = vld1q_f64((const float64_t *)tmp + 0x6);
+    return res;
+}
+
+__m512i _mm512_extloadunpacklo_epi64(__m512i src, void const * mt, _MM_UPCONV_EPI64_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512i res = src;
+    int64_t tmp[0x8] = { 0 };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_EPI64_NONE:
+            for (i = 0; i < 0x8; i++) {
+                tmp[i] = *((int64_t const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_s64[0] = vld1q_s64((const int64_t *)tmp);
+    res.vect_s64[1] = vld1q_s64((const int64_t *)tmp + 0x2);
+    res.vect_s64[0x2] = vld1q_s64((const int64_t *)tmp + 0x4);
+    res.vect_s64[0x3] = vld1q_s64((const int64_t *)tmp + 0x6);
+    return res;
+}
+
+__m512i _mm512_extloadunpacklo_epi32(__m512i src, void const * mt, _MM_UPCONV_EPI32_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512i res = src;
+    int tmp[0x10] = { 0 };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_EPI32_NONE:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((int const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_UINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_SINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_UINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned short const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_SINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((short const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_s32[0] = vld1q_s32((const int32_t *)tmp);
+    res.vect_s32[1] = vld1q_s32((const int32_t *)tmp + 0x4);
+    res.vect_s32[0x2] = vld1q_s32((const int32_t *)tmp + 0x8);
+    res.vect_s32[0x3] = vld1q_s32((const int32_t *)tmp + 0xC);
+    return res;
+}
+
+__m512 _mm512_mask_extloadunpackhi_ps(__m512 src, __mmask16 k, void const * mt, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    __m512 res = _mm512_extloadunpackhi_ps(src, mt, conv, hint);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    return res;
+}
+
+__m512d _mm512_mask_extloadunpackhi_pd(__m512d src, __mmask8 k, void const * mt, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    __m512d res = _mm512_extloadunpackhi_pd(src, mt, conv, hint);
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_f64[0] = vbslq_f64(flagK[0], res.vect_f64[0], src.vect_f64[0]);
+    res.vect_f64[1] = vbslq_f64(flagK[1], res.vect_f64[1], src.vect_f64[1]);
+    res.vect_f64[0x2] = vbslq_f64(flagK[0x2], res.vect_f64[0x2], src.vect_f64[0x2]);
+    res.vect_f64[0x3] = vbslq_f64(flagK[0x3], res.vect_f64[0x3], src.vect_f64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_extloadunpackhi_epi64(__m512i src, __mmask8 k, void const * mt, _MM_UPCONV_EPI64_ENUM conv,
+    int hint)
+{
+    __m512i res = _mm512_extloadunpackhi_epi64(src, mt, conv, hint);
+    uint64x2_t mask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, mask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), mask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), mask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), mask);
+
+    res.vect_s64[0] = vbslq_s64(flagK[0], res.vect_s64[0], src.vect_s64[0]);
+    res.vect_s64[1] = vbslq_s64(flagK[1], res.vect_s64[1], src.vect_s64[1]);
+    res.vect_s64[0x2] = vbslq_s64(flagK[0x2], res.vect_s64[0x2], src.vect_s64[0x2]);
+    res.vect_s64[0x3] = vbslq_s64(flagK[0x3], res.vect_s64[0x3], src.vect_s64[0x3]);
+    return res;
+}
+
+__m512i _mm512_mask_extloadunpackhi_epi32(__m512i src, __mmask16 k, void const * mt, _MM_UPCONV_EPI32_ENUM conv,
+    int hint)
+{
+    __m512i res = _mm512_extloadunpackhi_epi32(src, mt, conv, hint);
+    uint32x4_t mask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, mask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), mask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), mask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), mask);
+
+    res.vect_s32[0] = vbslq_s32(flagK[0], res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], res.vect_s32[0x3], src.vect_s32[0x3]);
+    return res;
+}
+
+__m512 _mm512_extloadunpackhi_ps(__m512 src, void const * mt, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512 res = src;
+    float tmp[0x10] = { 0.0f };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_PS_NONE:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((float const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_FLOAT16:
+            break;
+        case _MM_UPCONV_PS_UINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_SINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_UINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned short const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_PS_SINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((short const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_f32[0] = vld1q_f32((const float32_t *)tmp);
+    res.vect_f32[1] = vld1q_f32((const float32_t *)tmp + 0x4);
+    res.vect_f32[0x2] = vld1q_f32((const float32_t *)tmp + 0x8);
+    res.vect_f32[0x3] = vld1q_f32((const float32_t *)tmp + 0xC);
+    return res;
+}
+
+__m512d _mm512_extloadunpackhi_pd(__m512d src, void const * mt, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512d res = src;
+    float64_t tmp[0x8] = { 0.0 };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_PD_NONE:
+            for (i = 0; i < 0x8; i++) {
+                tmp[i] = *((float64_t const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_f64[0] = vld1q_f64((const float64_t *)tmp);
+    res.vect_f64[1] = vld1q_f64((const float64_t *)tmp + 0x2);
+    res.vect_f64[0x2] = vld1q_f64((const float64_t *)tmp + 0x4);
+    res.vect_f64[0x3] = vld1q_f64((const float64_t *)tmp + 0x6);
+    return res;
+}
+
+__m512i _mm512_extloadunpackhi_epi64(__m512i src, void const * mt, _MM_UPCONV_EPI64_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512i res = src;
+    int64_t tmp[0x8] = { 0 };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_EPI64_NONE:
+            for (i = 0; i < 0x8; i++) {
+                tmp[i] = *((int64_t const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_s64[0] = vld1q_s64((const int64_t *)tmp);
+    res.vect_s64[1] = vld1q_s64((const int64_t *)tmp + 0x2);
+    res.vect_s64[0x2] = vld1q_s64((const int64_t *)tmp + 0x4);
+    res.vect_s64[0x3] = vld1q_s64((const int64_t *)tmp + 0x6);
+    return res;
+}
+
+__m512i _mm512_extloadunpackhi_epi32(__m512i src, void const * mt, _MM_UPCONV_EPI32_ENUM conv, int hint)
+{
+    (void)hint;
+    __m512i res = src;
+    int tmp[0x10] = { 0 };
+    int i;
+    switch (conv) {
+        case _MM_UPCONV_EPI32_NONE:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((int const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_UINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_SINT8:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((char const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_UINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((unsigned short const *)mt + i);
+            }
+            break;
+        case _MM_UPCONV_EPI32_SINT16:
+            for (i = 0; i < 0x10; i++) {
+                tmp[i] = *((short const *)mt + i);
+            }
+            break;
+        default:
+            break;
+    }
+    res.vect_s32[0] = vld1q_s32((const int32_t *)tmp);
+    res.vect_s32[1] = vld1q_s32((const int32_t *)tmp + 0x4);
+    res.vect_s32[0x2] = vld1q_s32((const int32_t *)tmp + 0x8);
+    res.vect_s32[0x3] = vld1q_s32((const int32_t *)tmp + 0xC);
+    return res;
+}
+
+void _mm512_mask_extpackstorehi_ps(void *mt, __mmask16 k, __m512 v1, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    __m512 tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_f32[0] = vbslq_f32(flagK[0], v1.vect_f32[0], vld1q_f32((const float32_t *)mt));
+    tmp.vect_f32[1] = vbslq_f32(flagK[1], v1.vect_f32[1], vld1q_f32((const float32_t *)mt + 0x4));
+    tmp.vect_f32[0x2] = vbslq_f32(flagK[0x2], v1.vect_f32[0x2], vld1q_f32((const float32_t *)mt + 0x8));
+    tmp.vect_f32[0x3] = vbslq_f32(flagK[0x3], v1.vect_f32[0x3], vld1q_f32((const float32_t *)mt + 0xC));
+    store_ps_pos(tmp, mt, pos % 0x10);
+}
+
+void _mm512_mask_extpackstorehi_pd(void *mt, __mmask8 k, __m512d v1, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    __m512d tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_f64[0] = vbslq_f64(flagK[0], v1.vect_f64[0], vld1q_f64((const float64_t *)mt));
+    tmp.vect_f64[1] = vbslq_f64(flagK[1], v1.vect_f64[1], vld1q_f64((const float64_t *)mt + 0x2));
+    tmp.vect_f64[0x2] = vbslq_f64(flagK[0x2], v1.vect_f64[0x2], vld1q_f64((const float64_t *)mt + 0x4));
+    tmp.vect_f64[0x3] = vbslq_f64(flagK[0x3], v1.vect_f64[0x3], vld1q_f64((const float64_t *)mt + 0x6));
+    store_pd_pos(tmp, mt, pos % 0x8);
+}
+
+void _mm512_mask_extpackstorehi_epi64(void *mt, __mmask8 k, __m512i v1, _MM_UPCONV_EPI64_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    __m512i tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_s64[0] = vbslq_s64(flagK[0], v1.vect_s64[0], vld1q_s64((const int64_t *)mt));
+    tmp.vect_s64[1] = vbslq_s64(flagK[1], v1.vect_s64[1], vld1q_s64((const int64_t *)mt + 0x2));
+    tmp.vect_s64[0x2] = vbslq_s64(flagK[0x2], v1.vect_s64[0x2], vld1q_s64((const int64_t *)mt + 0x4));
+    tmp.vect_s64[0x3] = vbslq_s64(flagK[0x3], v1.vect_s64[0x3], vld1q_s64((const int64_t *)mt + 0x6));
+    store_64_pos(tmp, mt, pos % 0x8);
+}
+
+void _mm512_mask_extpackstorehi_epi32(void *mt, __mmask16 k, __m512i v1, _MM_UPCONV_EPI32_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    __m512i tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_s32[0] = vbslq_s32(flagK[0], v1.vect_s32[0], vld1q_s32((const int32_t *)mt));
+    tmp.vect_s32[1] = vbslq_s32(flagK[1], v1.vect_s32[1], vld1q_s32((const int32_t *)mt + 0x4));
+    tmp.vect_s32[0x2] = vbslq_s32(flagK[0x2], v1.vect_s32[0x2], vld1q_s32((const int32_t *)mt + 0x8));
+    tmp.vect_s32[0x3] = vbslq_s32(flagK[0x3], v1.vect_s32[0x3], vld1q_s32((const int32_t *)mt + 0xC));
+    store_32_pos(tmp, mt, pos % 0x10);
+}
+
+void _mm512_extpackstorehi_ps(void *mt, __m512 v1, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    store_ps_pos(v1, mt, pos % 0x10);
+}
+
+void _mm512_extpackstorehi_pd(void *mt, __m512d v1, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    store_pd_pos(v1, mt, pos % 0x8);
+}
+
+void _mm512_extpackstorehi_epi64(void *mt, __m512i v1, _MM_UPCONV_EPI64_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    store_64_pos(v1, mt, pos % 0x8);
+}
+
+void _mm512_extpackstorehi_epi32(void *mt, __m512i v1, _MM_UPCONV_EPI32_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    store_32_pos(v1, mt, pos % 0x10);
+}
+
+void _mm512_mask_extpackstorelo_ps(void *mt, __mmask16 k, __m512 v1, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    __m512 tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_f32[0] = vbslq_f32(flagK[0], v1.vect_f32[0], vld1q_f32((const float32_t *)mt));
+    tmp.vect_f32[1] = vbslq_f32(flagK[1], v1.vect_f32[1], vld1q_f32((const float32_t *)mt + 0x4));
+    tmp.vect_f32[0x2] = vbslq_f32(flagK[0x2], v1.vect_f32[0x2], vld1q_f32((const float32_t *)mt + 0x8));
+    tmp.vect_f32[0x3] = vbslq_f32(flagK[0x3], v1.vect_f32[0x3], vld1q_f32((const float32_t *)mt + 0xC));
+    store_ps_pos(tmp, mt, pos % 0x10);
+}
+
+void _mm512_mask_extpackstorelo_pd(void *mt, __mmask8 k, __m512d v1, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    __m512d tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_f64[0] = vbslq_f64(flagK[0], v1.vect_f64[0], vld1q_f64((const float64_t *)mt));
+    tmp.vect_f64[1] = vbslq_f64(flagK[1], v1.vect_f64[1], vld1q_f64((const float64_t *)mt + 0x2));
+    tmp.vect_f64[0x2] = vbslq_f64(flagK[0x2], v1.vect_f64[0x2], vld1q_f64((const float64_t *)mt + 0x4));
+    tmp.vect_f64[0x3] = vbslq_f64(flagK[0x3], v1.vect_f64[0x3], vld1q_f64((const float64_t *)mt + 0x6));
+    store_pd_pos(tmp, mt, pos % 0x8);
+}
+
+void _mm512_mask_extpackstorelo_epi64(void *mt, __mmask8 k, __m512i v1, _MM_UPCONV_EPI64_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    __m512i tmp;
+    uint64x2_t vectMask = vld1q_u64(g_mask_epi64);
+    uint64x2_t vectK = vdupq_n_u64(k);
+    uint64x2_t flagK[0x4];
+    flagK[0] = vtstq_u64(vectK, vectMask);
+    flagK[1] = vtstq_u64(vshrq_n_u64(vectK, 0x2), vectMask);
+    flagK[0x2] = vtstq_u64(vshrq_n_u64(vectK, 0x4), vectMask);
+    flagK[0x3] = vtstq_u64(vshrq_n_u64(vectK, 0x6), vectMask);
+    tmp.vect_s64[0] = vbslq_s64(flagK[0], v1.vect_s64[0], vld1q_s64((const int64_t *)mt));
+    tmp.vect_s64[1] = vbslq_s64(flagK[1], v1.vect_s64[1], vld1q_s64((const int64_t *)mt + 0x2));
+    tmp.vect_s64[0x2] = vbslq_s64(flagK[0x2], v1.vect_s64[0x2], vld1q_s64((const int64_t *)mt + 0x4));
+    tmp.vect_s64[0x3] = vbslq_s64(flagK[0x3], v1.vect_s64[0x3], vld1q_s64((const int64_t *)mt + 0x6));
+    store_64_pos(tmp, mt, pos % 0x8);
+}
+
+void _mm512_mask_extpackstorelo_epi32(void *mt, __mmask16 k, __m512i v1, _MM_UPCONV_EPI32_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    __m512i tmp;
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    tmp.vect_s32[0] = vbslq_s32(flagK[0], v1.vect_s32[0], vld1q_s32((const int32_t *)mt));
+    tmp.vect_s32[1] = vbslq_s32(flagK[1], v1.vect_s32[1], vld1q_s32((const int32_t *)mt + 0x4));
+    tmp.vect_s32[0x2] = vbslq_s32(flagK[0x2], v1.vect_s32[0x2], vld1q_s32((const int32_t *)mt + 0x8));
+    tmp.vect_s32[0x3] = vbslq_s32(flagK[0x3], v1.vect_s32[0x3], vld1q_s32((const int32_t *)mt + 0xC));
+    store_32_pos(tmp, mt, pos % 0x10);
+}
+
+void _mm512_extpackstorelo_ps(void *mt, __m512 v1, _MM_UPCONV_PS_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    store_ps_pos(v1, mt, pos % 0x10);
+}
+
+void _mm512_extpackstorelo_pd(void *mt, __m512d v1, _MM_UPCONV_PD_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    store_pd_pos(v1, mt, pos % 0x8);
+}
+
+void _mm512_extpackstorelo_epi64(void *mt, __m512i v1, _MM_UPCONV_EPI64_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x8;
+    store_64_pos(v1, mt, pos % 0x8);
+}
+
+void _mm512_extpackstorelo_epi32(void *mt, __m512i v1, _MM_UPCONV_EPI32_ENUM conv, int hint)
+{
+    (void)conv;
+    (void)hint;
+    int64_t pos = (int64_t)mt / 0x4;
+    store_32_pos(v1, mt, pos % 0x10);
+}
+
+__m512 _mm512_addsets_ps(__m512 v2, __m512 v3, __mmask16 *sign)
+{
+    __m512 res;
+    __m512i tmp;
+    res.vect_f32[0] = vaddq_f32(v2.vect_f32[0], v3.vect_f32[0]);
+    res.vect_f32[1] = vaddq_f32(v2.vect_f32[1], v3.vect_f32[1]);
+    res.vect_f32[0x2] = vaddq_f32(v2.vect_f32[0x2], v3.vect_f32[0x2]);
+    res.vect_f32[0x3] = vaddq_f32(v2.vect_f32[0x3], v3.vect_f32[0x3]);
+    tmp.vect_u32[0] = vandq_u32(vreinterpretq_u32_f32(v2.vect_f32[0]), vreinterpretq_u32_f32(v3.vect_f32[0]));
+    tmp.vect_u32[1] = vandq_u32(vreinterpretq_u32_f32(v2.vect_f32[1]), vreinterpretq_u32_f32(v3.vect_f32[1]));
+    tmp.vect_u32[0x2] = vandq_u32(vreinterpretq_u32_f32(v2.vect_f32[0x2]), vreinterpretq_u32_f32(v3.vect_f32[0x2]));
+    tmp.vect_u32[0x3] = vandq_u32(vreinterpretq_u32_f32(v2.vect_f32[0x3]), vreinterpretq_u32_f32(v3.vect_f32[0x3]));
+    PICK_HB_32x16(tmp, sign);
+    return res;
+}
+
+__m512i _mm512_subsetb_epi32(__m512i v2, __m512i v3, __mmask16 *borrow)
+{
+    __m512i res, carry;
+    res.vect_s32[0] = vsubq_s32(v2.vect_s32[0], v3.vect_s32[0]);
+    res.vect_s32[1] = vsubq_s32(v2.vect_s32[1], v3.vect_s32[1]);
+    res.vect_s32[0x2] = vsubq_s32(v2.vect_s32[0x2], v3.vect_s32[0x2]);
+    res.vect_s32[0x3] = vsubq_s32(v2.vect_s32[0x3], v3.vect_s32[0x3]);
+    carry.vect_u32[0] = vcltq_u32(v2.vect_u32[0], v3.vect_u32[0]);
+    carry.vect_u32[1] = vcltq_u32(v2.vect_u32[1], v3.vect_u32[1]);
+    carry.vect_u32[0x2] = vcltq_u32(v2.vect_u32[0x2], v3.vect_u32[0x2]);
+    carry.vect_u32[0x3] = vcltq_u32(v2.vect_u32[0x3], v3.vect_u32[0x3]);
+    PICK_HB_32x16(carry, borrow);
+    return res;
+}
+
+__m512i _mm512_subrsetb_epi32(__m512i v2, __m512i v3, __mmask16 *borrow)
+{
+    return _mm512_subsetb_epi32(v3, v2, borrow);
+}
+
+__m512i _mm512_mask_subsetb_epi32(__m512i v2, __mmask16 k, __mmask16 k_old, __m512i v3, __mmask16 *borrow)
+{
+    __m512i res = _mm512_subsetb_epi32(v2, v3, borrow);
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res.vect_s32[0] = vbslq_s32(flagK[0], res.vect_s32[0], v3.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flagK[1], res.vect_s32[1], v3.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], res.vect_s32[0x2], v3.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], res.vect_s32[0x3], v3.vect_s32[0x3]);
+    *borrow = *borrow & k;
+    *borrow = *borrow ^ k_old;
+    return res;
+}
+
+__m512i _mm512_mask_subrsetb_epi32(__m512i v2, __mmask16 k, __mmask16 k_old, __m512i v3, __mmask16 *borrow)
+{
+    __m512i res = _mm512_subsetb_epi32(v3, v2, borrow);
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res.vect_s32[0] = vbslq_s32(flagK[0], res.vect_s32[0], vdupq_n_s32(0));
+    res.vect_s32[1] = vbslq_s32(flagK[1], res.vect_s32[1], vdupq_n_s32(0));
+    res.vect_s32[0x2] = vbslq_s32(flagK[0x2], res.vect_s32[0x2], vdupq_n_s32(0));
+    res.vect_s32[0x3] = vbslq_s32(flagK[0x3], res.vect_s32[0x3], vdupq_n_s32(0));
+    *borrow = *borrow & k;
+    *borrow = *borrow ^ k_old;
+    return res;
+}
+
+__m512i _mm512_addsets_epi32(__m512i v2, __m512i v3, __mmask16 *sign)
+{
+    __m512i res, tmp;
+    res.vect_s32[0] = vaddq_s32(v2.vect_s32[0], v3.vect_s32[0]);
+    res.vect_s32[1] = vaddq_s32(v2.vect_s32[1], v3.vect_s32[1]);
+    res.vect_s32[0x2] = vaddq_s32(v2.vect_s32[0x2], v3.vect_s32[0x2]);
+    res.vect_s32[0x3] = vaddq_s32(v2.vect_s32[0x3], v3.vect_s32[0x3]);
+    tmp.vect_u32[0] = vandq_u32(v2.vect_u32[0], v3.vect_u32[0]);
+    tmp.vect_u32[1] = vandq_u32(v2.vect_u32[1], v3.vect_u32[1]);
+    tmp.vect_u32[0x2] = vandq_u32(v2.vect_u32[0x2], v3.vect_u32[0x2]);
+    tmp.vect_u32[0x3] = vandq_u32(v2.vect_u32[0x3], v3.vect_u32[0x3]);
+    PICK_HB_32x16(tmp, sign);
+    return res;
+}
+
+__m512i _mm512_addsetc_epi32(__m512i v2, __m512i v3, __mmask16 *k2_res)
+{
+    __m512i res, carry;
+    res.vect_u32[0] = vaddq_u32(v2.vect_u32[0], v3.vect_u32[0]);
+    res.vect_u32[1] = vaddq_u32(v2.vect_u32[1], v3.vect_u32[1]);
+    res.vect_u32[0x2] = vaddq_u32(v2.vect_u32[0x2], v3.vect_u32[0x2]);
+    res.vect_u32[0x3] = vaddq_u32(v2.vect_u32[0x3], v3.vect_u32[0x3]);
+    carry.vect_u32[0] = vcltq_u32(res.vect_u32[0], v3.vect_u32[0]);
+    carry.vect_u32[1] = vcltq_u32(res.vect_u32[1], v3.vect_u32[1]);
+    carry.vect_u32[0x2] = vcltq_u32(res.vect_u32[0x2], v3.vect_u32[0x2]);
+    carry.vect_u32[0x3] = vcltq_u32(res.vect_u32[0x3], v3.vect_u32[0x3]);
+    PICK_HB_32x16(carry, k2_res);
+    return res;
+}
+
+__m512i _mm512_mask_addsetc_epi32(__m512i v2, __mmask16 k, __mmask16 k_old, __m512i v3, __mmask16 *k2_res)
+{
+    __m512i res, carry;
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    res.vect_u32[0] = vaddq_u32(v2.vect_u32[0], v3.vect_u32[0]);
+    res.vect_u32[1] = vaddq_u32(v2.vect_u32[1], v3.vect_u32[1]);
+    res.vect_u32[0x2] = vaddq_u32(v2.vect_u32[0x2], v3.vect_u32[0x2]);
+    res.vect_u32[0x3] = vaddq_u32(v2.vect_u32[0x3], v3.vect_u32[0x3]);
+
+    carry.vect_u32[0] = vcltq_u32(res.vect_u32[0], v3.vect_u32[0]);
+    carry.vect_u32[1] = vcltq_u32(res.vect_u32[1], v3.vect_u32[1]);
+    carry.vect_u32[0x2] = vcltq_u32(res.vect_u32[0x2], v3.vect_u32[0x2]);
+    carry.vect_u32[0x3] = vcltq_u32(res.vect_u32[0x3], v3.vect_u32[0x3]);
+
+    res.vect_s32[0] = vbslq_s32(flag[0], res.vect_s32[0], v2.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flag[1], res.vect_s32[1], v2.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flag[0x2], res.vect_s32[0x2], v2.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flag[0x3], res.vect_s32[0x3], v2.vect_s32[0x3]);
+
+    PICK_HB_32x16(carry, k2_res);
+
+    (*k2_res) = (k & (*k2_res)) | ((~k) & k_old);
+
+    return res;
+}
+
+__m512 _mm512_mask_4fnmadd_ps(__m512 src, __mmask16 k, __m512 a0, __m512 a1, __m512 a2, __m512 a3, __m128 *b)
+{
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag[0x4];
+    flag[0] = vtstq_u32(vdupq_n_u32(k), vectMask);
+    flag[1] = vtstq_u32(vdupq_n_u32(k >> 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vdupq_n_u32(k >> 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vdupq_n_u32(k >> 0xC), vectMask);
+
+    __m512 res;
+
+    res.vect_f32[0] = src.vect_f32[0];
+    res.vect_f32[1] = src.vect_f32[1];
+    res.vect_f32[0x2] = src.vect_f32[0x2];
+    res.vect_f32[0x3] = src.vect_f32[0x3];
+
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32[0] = vmlsq_n_f32(src.vect_f32[0], a0.vect_f32[0], b0);
+    res.vect_f32[1] = vmlsq_n_f32(src.vect_f32[1], a0.vect_f32[1], b0);
+    res.vect_f32[0x2] = vmlsq_n_f32(src.vect_f32[0x2], a0.vect_f32[0x2], b0);
+    res.vect_f32[0x3] = vmlsq_n_f32(src.vect_f32[0x3], a0.vect_f32[0x3], b0);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a1.vect_f32[0], b1);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a1.vect_f32[1], b1);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a1.vect_f32[0x2], b1);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a1.vect_f32[0x3], b1);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a2.vect_f32[0], b2);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a2.vect_f32[1], b2);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a2.vect_f32[0x2], b2);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a2.vect_f32[0x3], b2);
+
+    res.vect_f32[0] = vmlsq_n_f32(res.vect_f32[0], a3.vect_f32[0], b3);
+    res.vect_f32[1] = vmlsq_n_f32(res.vect_f32[1], a3.vect_f32[1], b3);
+    res.vect_f32[0x2] = vmlsq_n_f32(res.vect_f32[0x2], a3.vect_f32[0x2], b3);
+    res.vect_f32[0x3] = vmlsq_n_f32(res.vect_f32[0x3], a3.vect_f32[0x3], b3);
+
+    res.vect_f32[0] = vbslq_f32(flag[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flag[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flag[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flag[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+__m512 _mm512_mask_4fmadd_ps(__m512 src, __mmask16 k, __m512 a0, __m512 a1, __m512 a2, __m512 a3, __m128 *b)
+{
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag[0x4];
+    flag[0] = vtstq_u32(vdupq_n_u32(k), vectMask);
+    flag[1] = vtstq_u32(vdupq_n_u32(k >> 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vdupq_n_u32(k >> 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vdupq_n_u32(k >> 0xC), vectMask);
+
+    __m512 res;
+
+    res.vect_f32[0] = src.vect_f32[0];
+    res.vect_f32[1] = src.vect_f32[1];
+    res.vect_f32[0x2] = src.vect_f32[0x2];
+    res.vect_f32[0x3] = src.vect_f32[0x3];
+
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32[0] = vmlaq_n_f32(src.vect_f32[0], a0.vect_f32[0], b0);
+    res.vect_f32[1] = vmlaq_n_f32(src.vect_f32[1], a0.vect_f32[1], b0);
+    res.vect_f32[0x2] = vmlaq_n_f32(src.vect_f32[0x2], a0.vect_f32[0x2], b0);
+    res.vect_f32[0x3] = vmlaq_n_f32(src.vect_f32[0x3], a0.vect_f32[0x3], b0);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a1.vect_f32[0], b1);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a1.vect_f32[1], b1);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a1.vect_f32[0x2], b1);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a1.vect_f32[0x3], b1);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a2.vect_f32[0], b2);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a2.vect_f32[1], b2);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a2.vect_f32[0x2], b2);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a2.vect_f32[0x3], b2);
+
+    res.vect_f32[0] = vmlaq_n_f32(res.vect_f32[0], a3.vect_f32[0], b3);
+    res.vect_f32[1] = vmlaq_n_f32(res.vect_f32[1], a3.vect_f32[1], b3);
+    res.vect_f32[0x2] = vmlaq_n_f32(res.vect_f32[0x2], a3.vect_f32[0x2], b3);
+    res.vect_f32[0x3] = vmlaq_n_f32(res.vect_f32[0x3], a3.vect_f32[0x3], b3);
+
+    res.vect_f32[0] = vbslq_f32(flag[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flag[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flag[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flag[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+
+    return res;
+}
+
+__m128 _mm_mask_4fnmadd_ss(__m128 src, __mmask8 k, __m128 a0, __m128 a1, __m128 a2, __m128 a3, __m128 *b)
+{
+    __m128 res;
+
+    res = src;
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32 = vmlsq_n_f32(src.vect_f32, a0.vect_f32, b0);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a1.vect_f32, b1);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a2.vect_f32, b2);
+    res.vect_f32 = vmlsq_n_f32(res.vect_f32, a3.vect_f32, b3);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag;
+    flag = vtstq_u32(vdupq_n_u32(k), vectMask);
+    res.vect_f32 = vbslq_f32(flag, res.vect_f32, src.vect_f32);
+
+    return res;
+}
+
+__m128 _mm_mask_4fmadd_ss(__m128 src, __mmask8 k, __m128 a0, __m128 a1, __m128 a2, __m128 a3, __m128 *b)
+{
+    __m128 res;
+
+    res = src;
+    float32_t b0 = vgetq_lane_f32((*b).vect_f32, 0);
+    float32_t b1 = vgetq_lane_f32((*b).vect_f32, 1);
+    float32_t b2 = vgetq_lane_f32((*b).vect_f32, 0x2);
+    float32_t b3 = vgetq_lane_f32((*b).vect_f32, 0x3);
+
+    res.vect_f32 = vmlaq_n_f32(src.vect_f32, a0.vect_f32, b0);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a1.vect_f32, b1);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a2.vect_f32, b2);
+    res.vect_f32 = vmlaq_n_f32(res.vect_f32, a3.vect_f32, b3);
+
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t flag;
+    flag = vtstq_u32(vdupq_n_u32(k), vectMask);
+    res.vect_f32 = vbslq_f32(flag, res.vect_f32, src.vect_f32);
+
+    return res;
+}
+
+__m512 _mm512_mask_addsets_ps(__m512 src, __mmask16 k, __m512 v2, __m512 v3, __mmask16 *sign)
+{
+    __m512 res;
+    __m512i tmp;
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    res.vect_f32[0] = vaddq_f32(v2.vect_f32[0], v3.vect_f32[0]);
+    res.vect_f32[1] = vaddq_f32(v2.vect_f32[1], v3.vect_f32[1]);
+    res.vect_f32[0x2] = vaddq_f32(v2.vect_f32[0x2], v3.vect_f32[0x2]);
+    res.vect_f32[0x3] = vaddq_f32(v2.vect_f32[0x3], v3.vect_f32[0x3]);
+
+    tmp.vect_u32[0] = vreinterpretq_u32_f32(res.vect_f32[0]);
+    tmp.vect_u32[1] = vreinterpretq_u32_f32(res.vect_f32[1]);
+    tmp.vect_u32[0x2] = vreinterpretq_u32_f32(res.vect_f32[0x2]);
+    tmp.vect_u32[0x3] = vreinterpretq_u32_f32(res.vect_f32[0x3]);
+
+    res.vect_f32[0] = vbslq_f32(flag[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flag[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flag[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flag[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+
+    PICK_HB_32x16(tmp, sign);
+    return res;
+}
+
+__m512i _mm512_mask_addsets_epi32(__m512i src, __mmask16 k, __m512i v2, __m512i v3, __mmask16 *sign)
+{
+    __m512i res, tmp;
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    res.vect_s32[0] = vaddq_s32(v2.vect_s32[0], v3.vect_s32[0]);
+    res.vect_s32[1] = vaddq_s32(v2.vect_s32[1], v3.vect_s32[1]);
+    res.vect_s32[0x2] = vaddq_s32(v2.vect_s32[0x2], v3.vect_s32[0x2]);
+    res.vect_s32[0x3] = vaddq_s32(v2.vect_s32[0x3], v3.vect_s32[0x3]);
+
+    tmp.vect_u32[0] = vandq_u32(v2.vect_u32[0], v3.vect_u32[0]);
+    tmp.vect_u32[1] = vandq_u32(v2.vect_u32[1], v3.vect_u32[1]);
+    tmp.vect_u32[0x2] = vandq_u32(v2.vect_u32[0x2], v3.vect_u32[0x2]);
+    tmp.vect_u32[0x3] = vandq_u32(v2.vect_u32[0x3], v3.vect_u32[0x3]);
+
+    res.vect_s32[0] = vbslq_s32(flag[0], res.vect_s32[0], src.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flag[1], res.vect_s32[1], src.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flag[0x2], res.vect_s32[0x2], src.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flag[0x3], res.vect_s32[0x3], src.vect_s32[0x3]);
+
+    PICK_HB_32x16(tmp, sign);
+    return res;
+}
+
+__m512 _mm512_addsets_round_ps(__m512 v2, __m512 v3, __mmask16 *sign, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512 res = _mm512_addsets_ps(v2, v3, sign);
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+__m512 _mm512_mask_addsets_round_ps(__m512 src, __mmask16 k, __m512 v2, __m512 v3, __mmask16 *sign, int rounding)
+{
+    uint64_t lastMode = asm_get_fpcr_rounding_mode();
+    uint64_t newMode = rounding_to_fpcr_value(rounding);
+    if (newMode) {
+        asm_set_fpcr_rounding_mode(newMode & (FPCR_ROUNDING_SET_VALUE | lastMode));
+    }
+
+    __m512 res = _mm512_addsets_ps(v2, v3, sign);
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectK = vdupq_n_u32(k);
+    uint32x4_t flagK[0x4];
+    flagK[0] = vtstq_u32(vectK, vectMask);
+    flagK[1] = vtstq_u32(vshrq_n_u32(vectK, 0x4), vectMask);
+    flagK[0x2] = vtstq_u32(vshrq_n_u32(vectK, 0x8), vectMask);
+    flagK[0x3] = vtstq_u32(vshrq_n_u32(vectK, 0xC), vectMask);
+    res.vect_f32[0] = vbslq_f32(flagK[0], res.vect_f32[0], src.vect_f32[0]);
+    res.vect_f32[1] = vbslq_f32(flagK[1], res.vect_f32[1], src.vect_f32[1]);
+    res.vect_f32[0x2] = vbslq_f32(flagK[0x2], res.vect_f32[0x2], src.vect_f32[0x2]);
+    res.vect_f32[0x3] = vbslq_f32(flagK[0x3], res.vect_f32[0x3], src.vect_f32[0x3]);
+    asm_set_fpcr_rounding_mode(lastMode);
+    return res;
+}
+
+void _mm_lfence(void)
+{
+    __asm__ __volatile__("dmb LD");
+}
+
+void _mm_sfence(void)
+{
+    __asm__ __volatile__("dmb ST");
+}
+
+void _mm_mfence(void)
+{
+    __asm__ __volatile__("dmb SY");
+}
+
+/* PMCCNTR_EL0 is not readable in user mode, please enable kernel mode before using _rdtsc. */
+__int64 _rdtsc(void)
+{
+    __int64 a;
+    __asm__ __volatile__("mrs %[a], PMCCNTR_EL0 \n\t" : [ a ] "=r"(a) :);
+    return a;
+}
+
+__m512i _mm512_mask3_fmadd_epi32(__m512i a, __m512i b, __m512i c, __mmask16 k)
+{
+    __m512i res;
+    uint32x4_t flag[0x4];
+    uint32x4_t vectMask = vld1q_u32(g_mask_epi32);
+    uint32x4_t vectImm = vdupq_n_u32(k);
+
+    flag[0] = vtstq_u32(vectImm, vectMask);
+    flag[1] = vtstq_u32(vshrq_n_u32(vectImm, 0x4), vectMask);
+    flag[0x2] = vtstq_u32(vshrq_n_u32(vectImm, 0x8), vectMask);
+    flag[0x3] = vtstq_u32(vshrq_n_u32(vectImm, 0xC), vectMask);
+
+    res.vect_s32[0] = vmlaq_s32(c.vect_s32[0], b.vect_s32[0], a.vect_s32[0]);
+    res.vect_s32[1] = vmlaq_s32(c.vect_s32[1], b.vect_s32[1], a.vect_s32[1]);
+    res.vect_s32[0x2] = vmlaq_s32(c.vect_s32[0x2], b.vect_s32[0x2], a.vect_s32[0x2]);
+    res.vect_s32[0x3] = vmlaq_s32(c.vect_s32[0x3], b.vect_s32[0x3], a.vect_s32[0x3]);
+
+    res.vect_s32[0] = vbslq_s32(flag[0], res.vect_s32[0], c.vect_s32[0]);
+    res.vect_s32[1] = vbslq_s32(flag[1], res.vect_s32[1], c.vect_s32[1]);
+    res.vect_s32[0x2] = vbslq_s32(flag[0x2], res.vect_s32[0x2], c.vect_s32[0x2]);
+    res.vect_s32[0x3] = vbslq_s32(flag[0x3], res.vect_s32[0x3], c.vect_s32[0x3]);
+
+    return res;
+}
