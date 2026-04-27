@@ -1,5 +1,0 @@
-- [版本说明书]({{< relref "release_note.md" >}})
-- [简介]({{< relref "简介.md" >}})
-- [快速入门]({{< relref "quick_start.md" >}})
-- [安装指南]({{< relref "installation_guide.md" >}})
-- [API参考]({{< relref "API.md" >}})
