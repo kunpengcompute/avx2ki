@@ -92,7 +92,7 @@ avx2kiver.h.in                     # 版本头模板
 
 ## 快速入门
 
-最小示例、版本查询和向量接口使用示例见《[快速开始](docs/zh/quick_start.md)》。
+最小示例、版本查询和向量接口使用示例见《[快速入门](docs/zh/quick_start.md)》。
 
 ## 文档
 
