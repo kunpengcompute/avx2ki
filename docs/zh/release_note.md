@@ -116,7 +116,7 @@
 |特性描述|更新说明|
 |--|--|
 |kpglibc|分离time函数至libkpglibc_time.so，增加memcpy优化。|
-|KHSEL|实现大数据Flink的replaceALL功能函数C版本算法优化，性能对比Java版本replaceALL提升2倍。基于鲲鹏920新型号处理器优化Hyperscan短字节规则匹配算法，性能领先20%。|
+|KHSEL|实现大数据Flink的replaceAll功能函数C版本算法优化，性能对比Java版本replaceAll提升2倍。基于鲲鹏920新型号处理器优化Hyperscan短字节规则匹配算法，性能领先20%。|
 
 **修改特性<a name="section16450949161512"></a>**
 

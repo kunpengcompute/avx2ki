@@ -52,7 +52,7 @@ docs/
 └── zh/
     ├── api_reference.md           # API参考
     ├── installation_guide.md      # 安装指南
-    ├── quick_start.md             # 快速开始
+    ├── quick_start.md             # 快速入门
     └── release_notes.md           # 版本说明
 
 # 代码目录

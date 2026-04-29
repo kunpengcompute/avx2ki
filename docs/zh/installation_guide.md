@@ -58,7 +58,7 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
     rpm -ivh boostkit-ksl-xxxx.aarch64.rpm
     ```
 
-    安装结束后，会自动在环境变量LD\_LIBRARY\_PATH中添加lib文件夹所在目录即“/usr/local/ksl/lib“。
+    安装结束后，会自动在环境变量LD\_LIBRARY\_PATH中添加lib文件夹所在目录即“/usr/local/ksl/lib”。
 
     上述命令中涉及的**_xxxx_**代表版本号。
 
@@ -70,7 +70,7 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
     source /etc/profile
     ```
 
-2. 查看环境变量LD\_LIBRARY\_PATH是否包含KSL的安装路径“/usr/local/ksl/lib“。
+2. 查看环境变量LD\_LIBRARY\_PATH是否包含KSL的安装路径“/usr/local/ksl/lib”。
 
     ```shell
     env | grep LD_LIBRARY_PATH
