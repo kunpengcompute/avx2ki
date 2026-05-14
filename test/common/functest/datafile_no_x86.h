@@ -26,6 +26,7 @@
 #include <math.h>
 #include <string>
 #include <iostream>
+#include <iomanip>
 #include "func_test_precomp.h"
 
 #define AVX2KI_INPUT_DATA_DIR     "input_data/"

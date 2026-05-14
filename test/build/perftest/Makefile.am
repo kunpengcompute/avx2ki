@@ -29,8 +29,6 @@ AVX2KI_DIR += -I $(TEST_modules_DIR)/common/include/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/common/perftest/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/avx2ki/perftest/common/
 
-AVX2KI_DIR += -I $(AVX2KI_modules_DIR)/util/huawei_secure_c/include/
-
 ifeq ($(rpm), y)
 AVX2KI_DIR += -I /usr/local/ksl/include/
 else
@@ -73,21 +71,15 @@ LD_LIBRARIES := -L$(TEST_modules_DIR)/test_tool_bins/gtest -L$(AVX2KI_modules_DI
 endif
 LD_LIBRARIES += -pthread -lgtest -lgtest_main -lgmock -lgmock_main
 ifeq ($(link_target), lto)
-LD_LIBRARIES += -L$(AVX2KI_modules_DIR)/util/huawei_secure_c/lib/
 ifeq ($(vt), )
         LD_LIBRARIES += -lavx2neon_kpg
-        LD_LIBRARIES += -lsecurec
 else ifeq ($(vt), sve)
         LD_LIBRARIES += -lavx2sve_kpg
-        LD_LIBRARIES += -lsecurec
 else ifeq ($(vt), sve512)
         LD_LIBRARIES += -lavx2sve512_kpg
-        LD_LIBRARIES += -lsecurec
 endif
 else ifeq ($(link_target), static)
-	LD_LIBRARIES += -L$(AVX2KI_modules_DIR)/util/huawei_secure_c/lib/
 	LD_LIBRARIES += -lavx2ki_static
-	LD_LIBRARIES += -lsecurec
 else
 	LD_LIBRARIES += -lavx2ki
 endif

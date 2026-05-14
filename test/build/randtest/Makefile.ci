@@ -34,7 +34,6 @@ AVX2KI_DIR += -I $(TEST_modules_DIR)/avx2ki/functest/common/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/common/randtest/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/avx2ki/randtest/
 AVX2KI_DIR += -I /usr/local/ffmpeg/include/
-AVX2KI_DIR += -I $(AVX2KI_modules_DIR)/util/huawei_secure_c/include
 
 # Options for preprocessing stage, here are mainly header files.
 CPPFLAGS += $(AVX2KI_DIR)
