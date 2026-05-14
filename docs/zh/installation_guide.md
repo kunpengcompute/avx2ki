@@ -21,25 +21,7 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
 >- KSL为底层原语库，计算流程涉及内存读写、分配等操作。KSL不提供和发布操作系统，操作系统须用户自行安装，KSL不承担操作系统的安全责任，用户需要结合自身应用对操作系统安全加固，包括不安装或者剔除不必要的应用等。
 >- AVX2KI仅支持GCC 7.3.0及以上版本，且GCC 10以下的版本仅支持AVX2NEON。若需使用AVX2SVE、AVX2SVE512，推荐升级到GCC 10.3以上。
 
-## 获取软件包
-
-安装KSL之前，请先从官方网站获取软件包，再进行软件包校验，确保与官方网站上的原始软件包一致。
-
-1. 从鲲鹏社区获取对应的软件数字证书和KSL软件安装包BoostKit-ksl\_2.5.3.zip，用户解压缩zip文件可获取到RPM安装包。
-
-    [获取链接](https://www.hikunpeng.com/developer/boostkit/library/system?subtab=AVX2KI)
-
-    >![](public_sys-resources/icon-note.gif) **说明：** 
-    >
-    >使用软件包前请先阅读《[鲲鹏应用使能套件BoostKit用户许可协议 2.0](https://www.hikunpeng.com/zh/legal/developer/boostkit/software/protocol)》，如确认继续使用，则默认同意协议的条款和条件。
-
-2. <a name="zh-cn_topic_0000001087649782_li178091993411"></a>从[华为企业业务网站](https://support.huawei.com/enterprise/zh/tool/pgp-verify-TL1000000054)获取校验工具和校验方法。
-3. 参见[2](#zh-cn_topic_0000001087649782_li178091993411)中下载的《OpenPGP签名验证指南》进行软件包完整性检查。
-
 ## 安装
-
-本文提供RPM包安装KSL的方法，请在安装后对KSL进行验证。
-
 **安装步骤<a name="section39201312169"></a>**
 
 1. 为阻止缓冲区溢出攻击，建议在安装KSL前开启使用ASLR（Address Space Layout Randomization）。
@@ -51,16 +33,29 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
     echo 2 >/proc/sys/kernel/randomize_va_space
     ```
 
-2. 按照[获取软件包](#获取软件包)获取到KSL软件包，解压后得到二进制RPM包。
-3. 使用root用户安装KSL。
+2. 克隆代码仓库
 
     ```shell
-    rpm -ivh boostkit-ksl-xxxx.aarch64.rpm
+    git clone https://gitcode.com/boostkit/avx2ki.git
     ```
 
-    安装结束后，会自动在环境变量LD\_LIBRARY\_PATH中添加lib文件夹所在目录即“/usr/local/ksl/lib”。
+3. 编译安装
 
-    上述命令中涉及的**_xxxx_**代表版本号。
+    ```shell
+    sh build.sh
+    ```
+
+    ```shell
+    sh install.sh
+    ```
+
+    安装结束后，增加二进制库目录到环境变量：
+
+    ```shell
+    sudo sh -c 'printf "\n# AVX2KI/KSL\nexport LD_LIBRARY_PATH=/usr/local/ksl/lib:${LD_LIBRARY_PATH}\n" >> /etc/profile'
+    ```
+
+
 
 **安装后验证<a name="section193111321616"></a>**
 
@@ -70,7 +65,7 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
     source /etc/profile
     ```
 
-2. 查看环境变量LD\_LIBRARY\_PATH是否包含KSL的安装路径“/usr/local/ksl/lib”。
+2. 查看环境变量LD\_LIBRARY\_PATH是否包含KSL的安装路径“/usr/local/ksl/lib“。
 
     ```shell
     env | grep LD_LIBRARY_PATH
@@ -95,10 +90,12 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
 
 若不再需要使用KSL，可卸载KSL。卸载KSL将会影响您正在执行的业务流，建议先停止正在执行的业务流再进行卸载操作。
 
-1. 执行**rpm -e**命令卸载RPM安装包。
+1. 执行**rm**命令卸载KSL
 
     ```shell
-    rpm -e boostkit-ksl
+    rm /usr/local/ksl -rf
+    sudo sed -i.bak '\#/usr/local/ksl/lib#d' /etc/profile
+    source /etc/profile
     ```
 
 2. 查看“/usr/local/ksl”目录，确认安装目录“/usr/local/ksl”已被删除。
