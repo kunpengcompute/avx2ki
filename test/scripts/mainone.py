@@ -95,8 +95,6 @@ if __name__ == "__main__":
         exec_shell.remote_onetime_shell("rm -rf " + X86DataDir + "*")
 
         exec_shell.remote_onetime_shell("cd " + CmdRootDir + "; make clean")
-        exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/../util/huawei_secure_c/obj/")
-        exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/../util/huawei_secure_c/lib/")
         exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/googletest-release-1.8.0")
         exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/test_tool_bins/gtest/lib*")
         exec_shell.remote_onetime_shell("unzip -d " + PrjTestDir + " " + PrjTestDir + "/gtest-download/googletest-release-1.8.0.zip")

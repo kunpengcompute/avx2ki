@@ -27,10 +27,11 @@
 #endif
 
 #include "gtest/gtest.h"
-#include "securec.h"
 
 #include <math.h>
 #include <time.h>
+#include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 
 #define ZERO 0
@@ -673,11 +674,11 @@ template <> inline double GenerateRandomValInExp<double>(int32_t minExp, int32_t
     double value = drand48() / 2.0;
 
     char temp[0x20] = {0};
-    sprintf_s(temp, 0x20, "%.24E", value);
+    snprintf(temp, sizeof(temp), "%.24E", value);
     int32_t exp = rand() % (maxExp - minExp - 1) + minExp;
     char *ptr = strstr(temp, "E");
     if (ptr != NULL) {
-        sprintf_s(ptr + 1, 0x20, "%d", exp);
+        snprintf(ptr + 1, sizeof(temp) - (ptr + 1 - temp), "%d", exp);
     }
 
     return atof(temp);

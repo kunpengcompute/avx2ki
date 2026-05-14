@@ -21,6 +21,7 @@
 #define AVX2KIINITCHECK_H
 
 #include <stdio.h>
+#include <stdlib.h>
 #define CONSTRUCTOR __attribute__((constructor))
 #define WEAK __attribute__((weak))
 #define ARM_CPU_IMP_HISI 0x48

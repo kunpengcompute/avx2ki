@@ -30,7 +30,6 @@ AVX2KI_DIR += -I $(TEST_modules_DIR)/common/functest/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/avx2ki/functest/common/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/common/perftest/
 
-AVX2KI_DIR += -I $(AVX2KI_modules_DIR)/util/huawei_secure_c/include/
 # AVX2KI_DIR += -I /opt/intel/oneapi/ipp/2021.7.0/include/
 AVX2KI_DIR += -I /opt/intel/oneapi/ipp/2021.2.0/include/
 

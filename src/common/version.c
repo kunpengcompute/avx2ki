@@ -17,7 +17,8 @@
  * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
  * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
-#include "securec.h"
+#include <stdio.h>
+
 #include "core_precomp.h"
 #include "avx2ki_core.h"
 #include "avx2kiver.h"
@@ -26,12 +27,12 @@
 Avx2kiResult AVX2KI_GetProductVersion(Avx2kiProVersion *packageInfo)
 {
     AVX2KI_RETURN_IF_NULL(packageInfo, AVX2KI_STS_NULL_PTR_ERR);
-    strcpy_s(packageInfo->productName, AVX2KI_VERSION_INFO_LEN, "Kunpeng Boostkit");
-    strcpy_s(packageInfo->productVersion, AVX2KI_VERSION_INFO_LEN, KSL_PRODUCT_VERSION);
-    strcpy_s(packageInfo->componentName, AVX2KI_VERSION_INFO_LEN, KSL_COMPONENT);
-    strcpy_s(packageInfo->componentVersion, AVX2KI_VERSION_INFO_LEN, KSL_VERSION);
-    strcpy_s(packageInfo->componentAppendInfo, AVX2KI_VERSION_INFO_LEN, "gcc");
-    strcpy_s(packageInfo->softwareName, AVX2KI_VERSION_INFO_LEN, SOFTWARE);
-    strcpy_s(packageInfo->softwareVersion, AVX2KI_VERSION_INFO_LEN, KSL_VERSION);
+    snprintf(packageInfo->productName, AVX2KI_VERSION_INFO_LEN, "%s", "Kunpeng Boostkit");
+    snprintf(packageInfo->productVersion, AVX2KI_VERSION_INFO_LEN, "%s", KSL_PRODUCT_VERSION);
+    snprintf(packageInfo->componentName, AVX2KI_VERSION_INFO_LEN, "%s", KSL_COMPONENT);
+    snprintf(packageInfo->componentVersion, AVX2KI_VERSION_INFO_LEN, "%s", KSL_VERSION);
+    snprintf(packageInfo->componentAppendInfo, AVX2KI_VERSION_INFO_LEN, "%s", "gcc");
+    snprintf(packageInfo->softwareName, AVX2KI_VERSION_INFO_LEN, "%s", SOFTWARE);
+    snprintf(packageInfo->softwareVersion, AVX2KI_VERSION_INFO_LEN, "%s", KSL_VERSION);
     return AVX2KI_STS_NO_ERR;
 }

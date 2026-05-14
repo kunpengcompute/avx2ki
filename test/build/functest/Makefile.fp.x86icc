@@ -32,8 +32,6 @@ AVX2KI_DIR += -I $(TEST_modules_DIR)/common/include/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/common/functest/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/common/perftest/
 AVX2KI_DIR += -I $(TEST_modules_DIR)/avx2ki/functest/common/
-AVX2KI_DIR += -I $(AVX2KI_modules_DIR)/util/huawei_secure_c/include/
-
 SHELL   = /bin/sh
 
 # Options for preprocessing stage, here are mainly header files.

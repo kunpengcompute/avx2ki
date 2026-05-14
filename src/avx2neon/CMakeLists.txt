@@ -28,7 +28,6 @@ file(GLOB avx2neon_source_list src "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
 add_library(${KSLLIB_OBJECT_AVX2NEON} OBJECT ${avx2neon_source_list} ${common_source_list})
 
 target_include_directories(${KSLLIB_OBJECT_AVX2NEON} PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/../util/huawei_secure_c/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../include
     ${CMAKE_CURRENT_SOURCE_DIR}/../common
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -40,7 +39,6 @@ list(APPEND CFLAGS "-flto")
 add_library(${KSLLIB_OBJECT_AVX2NEON_LTO} OBJECT ${avx2neon_source_list} ${common_source_list})
 
 target_include_directories(${KSLLIB_OBJECT_AVX2NEON_LTO} PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/../util/huawei_secure_c/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../include
     ${CMAKE_CURRENT_SOURCE_DIR}/../common
     ${CMAKE_CURRENT_SOURCE_DIR}/include)

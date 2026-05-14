@@ -14,10 +14,7 @@
 #  limitations under the License.
 
 file(GLOB common_source_list src "${CMAKE_CURRENT_SOURCE_DIR}/common/*.c")
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../util/huawei_secure_c/include)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/..)
-link_directories(${CMAKE_CURRENT_SOURCE_DIR}/../util/huawei_secure_c/lib)
-link_libraries(securec)
 if(TARGET_AVX2SVE)
     set(AVX2KILIB_NAME_SVE avx2sve)
     set(AVX2KILIB_NAME_SVE_LTO avx2sve_kpg)

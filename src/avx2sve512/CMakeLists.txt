@@ -35,7 +35,6 @@ add_library(${KSLLIB_OBJECT_AVX2SVE512} OBJECT
 message(STATUS "sve CMAKE_CURRENT_SOURCE_DIR:     ${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_include_directories(${KSLLIB_OBJECT_AVX2SVE512} PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/../util/huawei_secure_c/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../include
     ${CMAKE_CURRENT_SOURCE_DIR}/../common
     ${CMAKE_CURRENT_SOURCE_DIR}/../avx2neon/include
@@ -53,7 +52,6 @@ add_library(${KSLLIB_OBJECT_AVX2SVE512_LTO} OBJECT
 message(STATUS "sve CMAKE_CURRENT_SOURCE_DIR:     ${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_include_directories(${KSLLIB_OBJECT_AVX2SVE512_LTO} PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/../util/huawei_secure_c/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../include
     ${CMAKE_CURRENT_SOURCE_DIR}/../common
     ${CMAKE_CURRENT_SOURCE_DIR}/../avx2neon/include

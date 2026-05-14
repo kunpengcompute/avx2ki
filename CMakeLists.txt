@@ -16,10 +16,6 @@
 cmake_minimum_required(VERSION 3.14.1)
 project(AVX2KI C ASM)
 
-if(NOT EXISTS ${PROJECT_SOURCE_DIR}/util/huawei_secure_c/lib/)
-execute_process(COMMAND make -C ${PROJECT_SOURCE_DIR}/util/huawei_secure_c/src lib WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
-endif()
-
 # --------------------------------------------------------------------
 # config build option
 # --------------------------------------------------------------------

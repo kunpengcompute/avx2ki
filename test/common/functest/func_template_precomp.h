@@ -36,7 +36,6 @@
 #include "gtest/gtest.h"
 #include "random.h"
 #include "testdata.h"
-#include "securec.h"
 
 #define LEN_LIM 100063
 #define NEGATIVE_LEN -1
