@@ -84,15 +84,15 @@ avx2kiver.h.in                     # 版本头模板
 
 ## 版本说明书
 
-版本对齐与当前仓库状态说明见《[版本说明书](docs/zh/release_notes.md)》。
+版本对齐与当前仓库状态说明请参见《[版本说明书](docs/zh/release_notes.md)》。
 
 ## 环境部署
 
-编译环境、依赖准备、目标库构建与安装说明见《[安装指南](docs/zh/installation_guide.md)》。
+编译环境、依赖准备、目标库构建与安装说明请参见《[安装指南](docs/zh/installation_guide.md)》。
 
 ## 快速入门
 
-最小示例、版本查询和向量接口使用示例见《[快速入门](docs/zh/quick_start.md)》。
+最小示例、版本查询和向量接口使用示例请参见《[快速入门](docs/zh/quick_start.md)》。
 
 ## 文档
 
@@ -105,7 +105,7 @@ avx2kiver.h.in                     # 版本头模板
 
 ## 免责声明
 
-**致 AVX2KI 使用者**
+**致AVX2KI使用者**
 
 - 本软件仅供调试和开发之用，使用者需自行承担使用风险，并理解以下内容：
   

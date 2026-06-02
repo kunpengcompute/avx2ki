@@ -12,17 +12,17 @@
 </tr>
 <tr id="row24726251"><th class="firstcol" valign="top" width="42.17%" id="mcps1.1.3.2.1"><p id="p56669300"><a name="p56669300"></a><a name="p56669300"></a>产品版本</p>
 </th>
-<td class="cellrowborder" valign="top" width="57.830000000000005%" headers="mcps1.1.3.2.1 "><p id="p11923034"><a name="p11923034"></a><a name="p11923034"></a><span id="text152431189308"><a name="text152431189308"></a><a name="text152431189308"></a>25.3.0</span></p>
+<td class="cellrowborder" valign="top" width="57.830000000000005%" headers="mcps1.1.3.2.1 "><p id="p11923034"><a name="p11923034"></a><a name="p11923034"></a><span id="text152431189308"><a name="text152431189308"></a><a name="text152431189308"></a>25.1.RC1</span></p>
 </td>
 </tr>
 <tr id="row1930811171892"><th class="firstcol" valign="top" width="42.17%" id="mcps1.1.3.3.1"><p id="p2030912172097"><a name="p2030912172097"></a><a name="p2030912172097"></a>软件名称</p>
 </th>
-<td class="cellrowborder" valign="top" width="57.830000000000005%" headers="mcps1.1.3.3.1 "><p id="p1730912179911"><a name="p1730912179911"></a><a name="p1730912179911"></a>鲲鹏系统库（Kunpeng System Library）</p>
+<td class="cellrowborder" valign="top" width="57.830000000000005%" headers="mcps1.1.3.3.1 "><p id="p1730912179911"><a name="p1730912179911"></a><a name="p1730912179911"></a>AVX2KI</p>
 </td>
 </tr>
 <tr id="row5497143514612"><th class="firstcol" valign="top" width="42.17%" id="mcps1.1.3.4.1"><p id="p162251517551"><a name="p162251517551"></a><a name="p162251517551"></a>软件包版本</p>
 </th>
-<td class="cellrowborder" valign="top" width="57.830000000000005%" headers="mcps1.1.3.4.1 "><p id="p6225131165519"><a name="p6225131165519"></a><a name="p6225131165519"></a>2.5.3</p>
+<td class="cellrowborder" valign="top" width="57.830000000000005%" headers="mcps1.1.3.4.1 "><p id="p6225131165519"><a name="p6225131165519"></a><a name="p6225131165519"></a>2.4.0</p>
 </td>
 </tr>
 </tbody>
@@ -53,114 +53,7 @@
 
 ### 使用注意事项
 
-请参见《[鲲鹏系统库 开发指南](https://www.hikunpeng.com/document/detail/zh/kunpengaccel/system-lib/dg-avx2ki/kunpengaccel_ksl_16_0001.html)》。
-
-## V2.5.3
-
-### 更新说明
-
-**新增特性<a name="section7266645154314"></a>**
-
-无
-
-**修改特性<a name="section16177195184414"></a>**
-
-|特性描述|更新说明|
-|--|--|
-|KHSEL|优化Hyperscan多模匹配算法。优化Rose解释器后端长字符串校验。增加短规则旁路算法开关。|
-
-**删除特性<a name="section17862111013445"></a>**
-
-无
-
-### 已解决的问题
-
-无
-
-### 遗留问题
-
-无
-
-## V2.5.2
-
-### 更新说明
-
-**新增特性<a name="section7266645154314"></a>**
-
-无
-
-**修改特性<a name="section16177195184414"></a>**
-
-|特性描述|更新说明|
-|--|--|
-|kpglibc|kpglibc优化memcpy/memset的SVE实现。|
-
-**删除特性<a name="section17862111013445"></a>**
-
-无
-
-### 已解决的问题
-
-无
-
-### 遗留问题
-
-无
-
-## V2.5.1
-
-### 更新说明
-
-**新增特性<a name="section11862975"></a>**
-
-|特性描述|更新说明|
-|--|--|
-|kpglibc|分离time函数至libkpglibc_time.so，增加memcpy优化。|
-|KHSEL|实现大数据Flink的replaceAll功能函数C版本算法优化，性能对比Java版本replaceAll提升2倍。基于鲲鹏920新型号处理器优化Hyperscan短字节规则匹配算法，性能领先20%。|
-
-**修改特性<a name="section16450949161512"></a>**
-
-无
-
-**删除特性<a name="section9218125814159"></a>**
-
-无
-
-### 已解决的问题
-
-无
-
-### 遗留问题
-
-无
-
-## V2.5.0
-
-### 更新说明
-
-**新增特性<a name="section11862975"></a>**
-
-|特性描述|更新说明|
-|--|--|
-|KQMalloc|KQMalloc内存库单线程多线程版本合一，性能优化。|
-|KSL_ASN1|兼容3GPP-ngap标准编码和解码。|
-|kpglibc|新增kpglibc库，基于鲲鹏920新型号处理器优化Glibc常用的7个函数（strcpy、strcmp、memchr、memcmp、gettimeofday、memcpy、memset）。|
-
-**修改特性<a name="section16450949161512"></a>**
-
-无
-
-**删除特性<a name="section9218125814159"></a>**
-
-无
-
-### 已解决的问题
-
-无
-
-### 遗留问题
-
-无
+请参见《[安装指南](./installation_guide.md)》。
 
 ## V2.4.0
 
@@ -170,9 +63,7 @@
 
 |特性描述|更新说明|
 |--|--|
-|KSL_ASN1|新增DER和XER编解码格式，更新ASN1编译工具名称和编解码接口。|
 |AVX2KI|新增半精度函数接口。|
-|KHSEL|新增基于开源Hyperscan的算法优化。|
 
 **修改特性<a name="section16450949161512"></a>**
 
@@ -199,8 +90,6 @@
 |特性描述|更新说明|
 |--|--|
 |AVX2KI|新增AVX函数的性能优化。|
-|KQMalloc|新增多线程版本7个函数接口。|
-|KSL_ASN1|新增KSL_ASN1库。|
 
 **修改特性<a name="section16450949161512"></a>**
 
@@ -253,7 +142,6 @@
 |特性描述|更新说明|
 |--|--|
 |AVX2KI|新增268个AVX函数的性能优化。|
-|HTL|新增线程库，包含xstream/sched/pool/thread/key/mutex/cond/rwlock/barrier/randws_numa共10类函数。|
 
 **修改特性<a name="section16450949161512"></a>**
 
@@ -280,7 +168,6 @@
 |特性描述|更新说明|
 |--|--|
 |AVX2KI|新增500个AVX函数的性能优化。|
-|KQMalloc|新增7个接口。|
 
 **修改特性<a name="section16450949161512"></a>**
 
@@ -326,7 +213,7 @@
 
 ## 版本配套文档
 
-### V2.5.3版本配套文档
+### 版本配套文档
 
 |文档名称|内容简介|交付形式|
 |--|--|--|

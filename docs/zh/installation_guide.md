@@ -1,10 +1,8 @@
 # 安装指南
 
-AVX2KI代码目前集成在KSL（Kunpeng System Library，鲲鹏系统库）软件包中，因此您需要通过鲲鹏社区获取KSL软件包，才能进行AVX2KI的安装。
-
 ## 已验证环境
 
-为保证您可以顺利安全地使用KSL，请确保所使用的环境信息在已验证环境范围内。
+为保证您可以顺利安全地使用AVX2KI，请确保所使用的环境信息在已验证环境范围内。
 
 |操作系统|CPU类型|编译器|
 |--|--|--|
@@ -16,12 +14,10 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
 
 >![](public_sys-resources/icon-notice.gif) **须知：** 
 >
->- KSL目前只支持鲲鹏920系列处理器，其他处理器使用KSL时会异常退出。如果以动态的方式加载KSL库，程序会在链接KSL时退出，造成未定义的结果。
->- KSL版本不支持GCC 7.3.0以下版本。
->- KSL为底层原语库，计算流程涉及内存读写、分配等操作。KSL不提供和发布操作系统，操作系统须用户自行安装，KSL不承担操作系统的安全责任，用户需要结合自身应用对操作系统安全加固，包括不安装或者剔除不必要的应用等。
->- AVX2KI仅支持GCC 7.3.0及以上版本，且GCC 10以下的版本仅支持AVX2NEON。若需使用AVX2SVE、AVX2SVE512，推荐升级到GCC 10.3以上。
+>AVX2KI仅支持GCC 7.3.0及以上版本，且GCC 10以下的版本仅支持AVX2NEON。若需使用AVX2SVE、AVX2SVE512，推荐升级到GCC 10.3以上。
 
 ## 安装
+
 **安装步骤<a name="section39201312169"></a>**
 
 1. 为阻止缓冲区溢出攻击，建议在安装KSL前开启使用ASLR（Address Space Layout Randomization）。
@@ -49,13 +45,11 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
     sh install.sh
     ```
 
-    安装结束后，增加二进制库目录到环境变量：
+4. 安装结束后，增加二进制库目录到环境变量。
 
     ```shell
     sudo sh -c 'printf "\n# AVX2KI/KSL\nexport LD_LIBRARY_PATH=/usr/local/ksl/lib:${LD_LIBRARY_PATH}\n" >> /etc/profile'
     ```
-
-
 
 **安装后验证<a name="section193111321616"></a>**
 
@@ -90,7 +84,7 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
 
 若不再需要使用KSL，可卸载KSL。卸载KSL将会影响您正在执行的业务流，建议先停止正在执行的业务流再进行卸载操作。
 
-1. 执行**rm**命令卸载KSL
+1. 执行**rm**命令卸载KSL。
 
     ```shell
     rm /usr/local/ksl -rf
