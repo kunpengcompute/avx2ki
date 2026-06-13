@@ -28,7 +28,8 @@ then
     nohup artget config
 fi
 
-cmc_password=encryption:ETMsDgAAAY4S7gUEABFBRVMvR0NNL05vUGFkZGluZwCAABAAELcAVe9+GU/ik188ZHnG3fQAAAAuBknEnEdt8fAqjCslt31HDGdpmipHvAi+10X4PkHNVs6ojhO7fkXMFMEbyuY7KwAU/mcPNq9Ed+fdPzrUqwHtDWTtRfM= && sed -i "/<password>/,/<\/password>/s#<password>.*</password>#<password>${cmc_password}</password>#g" ~/.ArtGet/conf/Setting.xml
+: "${ARTGET_CMC_PASSWORD:?ARTGET_CMC_PASSWORD must be set}"
+cmc_password=${ARTGET_CMC_PASSWORD} && sed -i "/<password>/,/<\/password>/s#<password>.*</password>#<password>${cmc_password}</password>#g" ~/.ArtGet/conf/Setting.xml
 sed -i "/<userName>/,/<\/userName>/s#<userName>.*</userName>#<userName>pDriverCI</userName>#g" ~/.ArtGet/conf/Setting.xml
 sed -i "/<agentPath>/,/<\/agentPath>/s#<agentPath>.*</agentPath>#<agentPath>${avx2ki_test}</agentPath>#g" ~/.ArtGet/conf/Setting.xml
 

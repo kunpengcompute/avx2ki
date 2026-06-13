@@ -18,17 +18,42 @@
 #-*- coding:utf-8 -*-
 # cython: language_level=3
 from commonutil import *
+import glob
+import shlex
+import shutil
 
 RECVBUFFSIZE = 65535
 
 class LocalCmd(object):
     def onetime_shell(self,cmd,shellcwd):
-        localcmd = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,cwd=shellcwd,env= os.environ)
+        if isinstance(cmd, str):
+            cmd = shlex.split(cmd)
+        localcmd = subprocess.Popen(cmd, shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,cwd=shellcwd,env= os.environ)
         sub_proc_ret = localcmd.communicate()
         sub_proc_retcode = localcmd.returncode
         local_ret_out = sub_proc_ret[0].decode('utf-8').rstrip()
         local_ret_err = sub_proc_ret[1].decode('utf-8').rstrip()
         return sub_proc_retcode,local_ret_out,local_ret_err
+
+    def list_matching(self, pattern, shellcwd):
+        if not os.path.isabs(pattern):
+            pattern = os.path.join(shellcwd, pattern)
+        matches = glob.glob(pattern)
+        return 0 if matches else 1, "\n".join(matches), ""
+
+    def remove_matching(self, pattern, shellcwd):
+        if not os.path.isabs(pattern):
+            pattern = os.path.join(shellcwd, pattern)
+        root = os.path.abspath(shellcwd)
+        for filename in glob.glob(pattern):
+            target = os.path.abspath(filename)
+            if os.path.commonpath([root, target]) != root:
+                return 1, "", "refusing to remove path outside working directory"
+            if os.path.isdir(target) and not os.path.islink(target):
+                shutil.rmtree(target)
+            else:
+                os.remove(target)
+        return 0, "", ""
 
 class RemoteCmd(object):
     def __init__(self,Password = None,IP = None,Port = None,User = None,Env=None):
@@ -42,7 +67,8 @@ class RemoteCmd(object):
     def ssh_connect(self):
         try:
             self.client = SSHClient()
-            self.client.set_missing_host_key_policy(AutoAddPolicy())
+            self.client.load_system_host_keys()
+            self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
             self.client.connect(hostname= self.hostname, port= self.port, username=self.username,password=self.password, banner_timeout=10)
             self.sshChan = self.client.invoke_shell(width=186, height=50, environment=self.environ)
         except Exception as e:
@@ -82,12 +108,17 @@ class RemoteCmd(object):
 class RemoteSftp(RemoteCmd):
     def sftp_connect(self):
         try:
-            self.sftpConn = Transport(sock = (self.hostname, self.port))
-            self.sftpConn.connect(username=self.username, password=self.password)
+            self.client = SSHClient()
+            self.client.load_system_host_keys()
+            self.client.set_missing_host_key_policy(paramiko.RejectPolicy())
+            self.client.connect(hostname=self.hostname, port=self.port, username=self.username,
+                password=self.password, banner_timeout=10)
+            self.sftpConn = self.client.get_transport()
         except Exception as e:
             print(e)
             try:
                 self.sftpConn.close()
+                self.client.close()
             except:
                 pass
             self.flag = False
@@ -96,6 +127,7 @@ class RemoteSftp(RemoteCmd):
     def sftp_close(self):
         try:
             self.sftpConn.close()
+            self.client.close()
         except Exception as e:
             print(e)
             self.flag = False
@@ -130,16 +162,17 @@ class RemoteSftp(RemoteCmd):
     def PutAllLocalFilesBySftp(self, localDir, remoteDir):
         sftpTrans = SFTPClient.from_transport(self.sftpConn)
         if remoteDir[-1] == "/":
-            remoteDir = remoteDir[0, -1]
+            remoteDir = remoteDir[0:-1]
         try:
-            allFilesAndDirs = TraverseLocalFile(localDir)
+            allFilesAndDirs = self.TraverseLocalFile(localDir)
             for file in allFilesAndDirs:
                 remote_filename = file.replace(localDir, remoteDir)
                 remote_path = os.path.dirname(remote_filename)
                 try:
-                    sftp.stat(remote_path)
+                    sftpTrans.stat(remote_path)
                 except:
-                    self.onetime_shell('mkdir -p %s' % remote_path) # 使用这个远程执行命令
+                    remote_path = shlex.quote(remote_path)
+                    self.onetime_shell('mkdir -p -- %s' % remote_path) # 使用这个远程执行命令
                 sftpTrans.put(file, remote_filename)
         except:
             print('ssh put dir to remote failed.')
@@ -148,11 +181,19 @@ class RemoteSftp(RemoteCmd):
 class ExecShell (object):
     def __init__(self,Password,IP,Port,User,Env):
         self.local_cmd = LocalCmd()
-        self.remote_server = RemoteCmd(None,IP,Port,User,Env)
+        self.remote_server = RemoteCmd(Password,IP,Port,User,Env)
         self.remote_server.ssh_connect()
 
     def local_onetime_shell(self, cmd, shcwd):
         re = self.local_cmd.onetime_shell(cmd, shcwd)
+        return re
+
+    def local_list_matching(self, pattern, shcwd):
+        re = self.local_cmd.list_matching(pattern, shcwd)
+        return re
+
+    def local_remove_matching(self, pattern, shcwd):
+        re = self.local_cmd.remove_matching(pattern, shcwd)
         return re
 
     def remote_onetime_shell(self, cmd):

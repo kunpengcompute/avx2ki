@@ -30,7 +30,8 @@ static int32_t gotoavx2ki_initialized = 0;
 
 AVX2KI_API_LOCAL CONSTRUCTOR void GotoAvx2kiInit(void)
 {
-    if (gotoavx2ki_initialized) {
+    int32_t expected = 0;
+    if (!__atomic_compare_exchange_n(&gotoavx2ki_initialized, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         return;
     }
 
@@ -45,5 +46,4 @@ AVX2KI_API_LOCAL CONSTRUCTOR void GotoAvx2kiInit(void)
     }
 #endif
 
-    gotoavx2ki_initialized = 1;
 }

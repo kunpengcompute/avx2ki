@@ -23,6 +23,30 @@ from ssh import SSH
 from commonutil import *
 import sys
 import logging
+import shlex
+
+
+SAFE_FUNC_RE = re.compile(r'^[A-Za-z0-9_./-]+$')
+
+
+def shell_quote(value):
+    return shlex.quote(value)
+
+
+def remote_rm_path(path):
+    return "rm -rf -- " + shell_quote(path)
+
+
+def remote_rm_children(path):
+    return "find " + shell_quote(path) + " -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +"
+
+
+def remote_rm_name(path, name_pattern):
+    return "find " + shell_quote(path) + " -maxdepth 1 -name " + shell_quote(name_pattern) + " -exec rm -rf -- {} +"
+
+
+def remote_find_name(path, name_pattern):
+    return "find " + shell_quote(path) + " -maxdepth 1 -name " + shell_quote(name_pattern)
 
 print(r'argv[0]: %s' % sys.argv[0])
 print(r'argv[1]: %s' % sys.argv[1])
@@ -38,6 +62,8 @@ if __name__ == "__main__":
             funcNames[i] = funcNames[i][0:len(funcNames[i]) - 1]
         while len(funcNames[i]) > 1 and funcNames[i][0] == '*':
             funcNames[i] = funcNames[i][1:]
+        if not SAFE_FUNC_RE.match(funcNames[i]):
+            sys.exit(r'鍏ュ弬閿欒')
 
     updateSource = sys.argv[2]
     #获取比对工具根目录
@@ -64,7 +90,7 @@ if __name__ == "__main__":
     wrongNum = 0
     inputFiles = []
     for funcName in funcNames:
-        input_files = exec_shell.local_onetime_shell("ls " + InputDataDir + "*" + funcName + "*", CmdRootDir)
+        input_files = exec_shell.local_list_matching("*" + funcName + "*", InputDataDir)
         res = "".join("%s\n" %i for i in input_files)
         fileflag = rc.TxtCheck(res)
         if not fileflag:
@@ -86,22 +112,23 @@ if __name__ == "__main__":
     远程执行机环境准备，首先删除project目录以及父目录，然后上传整个project目录到执行机，并编译动态库文件。
     '''
     for funcName in funcNames:
-        exec_shell.local_onetime_shell("rm -rf *" + funcName + "*", X86DataDir)
+        exec_shell.local_remove_matching("*" + funcName + "*", X86DataDir)
 
     time.sleep(1)
     if int(updateSource) == 1:
-        exec_shell.remote_onetime_shell("rm -rf " + CPrjRootDir)
+        exec_shell.remote_onetime_shell(remote_rm_path(CPrjRootDir))
         ssh_service.scp_put_dir(CPrjRootDir, CPrjRootDir)
-        exec_shell.remote_onetime_shell("rm -rf " + X86DataDir + "*")
+        exec_shell.remote_onetime_shell(remote_rm_children(X86DataDir))
 
-        exec_shell.remote_onetime_shell("cd " + CmdRootDir + "; make clean")
-        exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/googletest-release-1.8.0")
-        exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/test_tool_bins/gtest/lib*")
-        exec_shell.remote_onetime_shell("unzip -d " + PrjTestDir + " " + PrjTestDir + "/gtest-download/googletest-release-1.8.0.zip")
+        exec_shell.remote_onetime_shell("cd " + shell_quote(CmdRootDir) + " && make clean")
+        exec_shell.remote_onetime_shell(remote_rm_path(PrjTestDir + "/googletest-release-1.8.0"))
+        exec_shell.remote_onetime_shell(remote_rm_name(PrjTestDir + "/test_tool_bins/gtest", "lib*"))
+        exec_shell.remote_onetime_shell("unzip -d " + shell_quote(PrjTestDir) + " " +
+            shell_quote(PrjTestDir + "/gtest-download/googletest-release-1.8.0.zip"))
         print(r'远程机器源码传输')
-        remote_res = exec_shell.remote_onetime_shell("cd " + CmdRootDir + "; make")
+        remote_res = exec_shell.remote_onetime_shell("cd " + shell_quote(CmdRootDir) + " && make")
         res = "".join("%s" %i for i in remote_res)
-        func_file = exec_shell.remote_onetime_shell("ls " + FuncExe)
+        func_file = exec_shell.remote_onetime_shell(remote_find_name(os.path.dirname(FuncExe), os.path.basename(FuncExe)))
         file_res = "".join("%s" %i for i in func_file)
         fileflag = rc.FileCheck(file_res)
         if not fileflag:
@@ -118,11 +145,12 @@ if __name__ == "__main__":
     for i in range(1, len(funcNames)):
         funcNamesExe += (":*" + funcNames[i] + "*")
 
-    remote_res = exec_shell.remote_onetime_shell("cd " + CmdRootDir + "; make rfunc func=" + funcNamesExe)
+    remote_res = exec_shell.remote_onetime_shell("cd " + shell_quote(CmdRootDir) + " && make rfunc func=" +
+        shell_quote(funcNamesExe))
     res = "".join("%s" %i for i in remote_res)
     numSuccess, numTotle, flag = rc.SuccessCheck(res)
     if not flag or numSuccess == 0:
-        remote_res = exec_shell.remote_onetime_shell("cd " + CmdRootDir + "; make rfunc")
+        remote_res = exec_shell.remote_onetime_shell("cd " + shell_quote(CmdRootDir) + " && make rfunc")
         res = "".join("%s" %i for i in remote_res)
         numSuccess, numTotle, flag = rc.SuccessCheck(res)
         if not flag or numSuccess == 0:
@@ -136,7 +164,7 @@ if __name__ == "__main__":
 
     successFile = []
     for funcName in funcNames:
-        remote_x86_files = exec_shell.remote_onetime_shell("ls " + X86DataDir + "*" + funcName + "*")
+        remote_x86_files = exec_shell.remote_onetime_shell(remote_find_name(X86DataDir, "*" + funcName + "*"))
         res = "".join("%s\n" %i for i in remote_x86_files)
         fileflag = rc.TxtCheck(res)
         if not fileflag:
@@ -151,7 +179,7 @@ if __name__ == "__main__":
 
     transFiles = []
     for fileName in successFile:
-        x86_files = exec_shell.local_onetime_shell("ls " + fileName, CmdRootDir)
+        x86_files = exec_shell.local_list_matching(fileName, CmdRootDir)
         res = "".join("%s" %i for i in x86_files)
         fileflag = rc.TxtCheck(res)
         if not fileflag:

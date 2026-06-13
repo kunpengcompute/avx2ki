@@ -19,65 +19,131 @@
  */
 #include <unistd.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include "avxcommon.h"
 #include "avx2kiinitcheck.h"
 
 unsigned int _pdep_u32(unsigned int a, unsigned int mask)
 {
-    int i;
-    unsigned int k = a;
-    unsigned int dst = mask;
-    for (i = 0; i < 0x20; i++) {
-        if (dst & 1) {
-            dst ^= (1 - (k & 1));
-            k >>= 1;
-        }
-        dst = (dst << 0x1f) | (dst >> 1);
+    unsigned int src_pos = 0;
+    unsigned int dst = 0;
+    for (int i = 0; i < 0x20; i++) {
+        unsigned int mask_bit = (mask >> i) & 1U;
+        unsigned int data_bit = (a >> src_pos) & 1U;
+        dst |= (data_bit & mask_bit) << i;
+        src_pos += mask_bit;
     }
     return dst;
 }
 
 unsigned __int64 _pdep_u64(unsigned __int64 a, unsigned __int64 mask)
 {
-    int i;
-    for (i = 0; i < 0x40; i++) {
-        if (mask & 1) {
-            mask ^= (1 - (a & 1));
-            a >>= 1;
-        }
-        mask = (mask << 0x3f) | (mask >> 1);
+    unsigned int src_pos = 0;
+    unsigned __int64 dst = 0;
+    for (int i = 0; i < 0x40; i++) {
+        unsigned __int64 mask_bit = (mask >> i) & 1ULL;
+        unsigned __int64 data_bit = (a >> src_pos) & 1ULL;
+        dst |= (data_bit & mask_bit) << i;
+        src_pos += (unsigned int)mask_bit;
     }
-    return mask;
+    return dst;
 }
 
 unsigned int _pext_u32(unsigned int a, unsigned int mask)
 {
-    unsigned int k = 0;
+    unsigned int dst_pos = 0;
     unsigned int dst = 0;
-    int i;
-    for (i = 0; i < 0x20; i++) {
-        if ((mask >> i) & 1) {
-            unsigned int tmp = (a >> i) & 1;
-            dst |= (tmp << k);
-            k++;
-        }
+    for (int i = 0; i < 0x20; i++) {
+        unsigned int mask_bit = (mask >> i) & 1U;
+        unsigned int data_bit = (a >> i) & 1U;
+        dst |= (data_bit & mask_bit) << dst_pos;
+        dst_pos += mask_bit;
     }
     return dst;
 }
 
 unsigned __int64 _pext_u64(unsigned __int64 a, unsigned __int64 mask)
 {
-    unsigned int k = 0;
+    unsigned int dst_pos = 0;
     unsigned __int64 dst = 0;
-    int i;
-    for (i = 0; i < 0x40; i++) {
-        if ((mask >> i) & 1) {
-            unsigned __int64 tmp = (a >> i) & 1;
-            dst |= (tmp << k);
-            k++;
-        }
+    for (int i = 0; i < 0x40; i++) {
+        unsigned __int64 mask_bit = (mask >> i) & 1ULL;
+        unsigned __int64 data_bit = (a >> i) & 1ULL;
+        dst |= (data_bit & mask_bit) << dst_pos;
+        dst_pos += (unsigned int)mask_bit;
     }
     return dst;
+}
+
+static int avx2ki_is_gather_scatter_scale_valid(int scale)
+{
+    return scale == 1 || scale == 0x2 || scale == 0x4 || scale == 0x8;
+}
+
+static int avx2ki_prefetch_addr_overflows(const void *base_addr, int64_t index, int scale)
+{
+    int64_t offset;
+    int64_t addr;
+
+    if (!avx2ki_is_gather_scatter_scale_valid(scale)) {
+        return 1;
+    }
+    if (__builtin_mul_overflow(index, (int64_t)scale, &offset)) {
+        return 1;
+    }
+    if (__builtin_add_overflow((int64_t)base_addr, offset, &addr)) {
+        return 1;
+    }
+    return 0;
+}
+
+static int avx2ki_prefetch_i64x8_addr_overflows(const void *base_addr, __m512i vindex, int scale)
+{
+    for (int i = 0; i < 0x4; i++) {
+        if (avx2ki_prefetch_addr_overflows(base_addr, (int64_t)vgetq_lane_s64(vindex.vect_s64[i], 0), scale) ||
+            avx2ki_prefetch_addr_overflows(base_addr, (int64_t)vgetq_lane_s64(vindex.vect_s64[i], 1), scale)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int avx2ki_prefetch_s32x4_addr_overflows(const void *base_addr, int32x4_t vindex, int scale)
+{
+    return avx2ki_prefetch_addr_overflows(base_addr, (int64_t)vgetq_lane_s32(vindex, 0), scale) ||
+        avx2ki_prefetch_addr_overflows(base_addr, (int64_t)vgetq_lane_s32(vindex, 1), scale) ||
+        avx2ki_prefetch_addr_overflows(base_addr, (int64_t)vgetq_lane_s32(vindex, 2), scale) ||
+        avx2ki_prefetch_addr_overflows(base_addr, (int64_t)vgetq_lane_s32(vindex, 3), scale);
+}
+
+static int avx2ki_prefetch_i32x16_addr_overflows(const void *base_addr, __m512i vindex, int scale)
+{
+    for (int i = 0; i < 0x4; i++) {
+        if (avx2ki_prefetch_s32x4_addr_overflows(base_addr, vindex.vect_s32[i], scale)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int avx2ki_prefetch_i32x8_m512_addr_overflows(const void *base_addr, __m512i vindex, int scale)
+{
+    for (int i = 0; i < 0x2; i++) {
+        if (avx2ki_prefetch_s32x4_addr_overflows(base_addr, vindex.vect_s32[i], scale)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int avx2ki_prefetch_i32x8_addr_overflows(const void *base_addr, __m256i vindex, int scale)
+{
+    for (int i = 0; i < 0x2; i++) {
+        if (avx2ki_prefetch_s32x4_addr_overflows(base_addr, vindex.vect_s32[i], scale)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 unsigned int _mm_crc32_u8(unsigned int crc, unsigned char v)
@@ -263,6 +329,9 @@ void _mm512_prefetch_i64scatter_ps(void *base_addr, __m512i vindex, int scale, i
 {
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -297,6 +366,9 @@ void _mm512_prefetch_i64scatter_pd(void *base_addr, __m512i vindex, int scale, i
 {
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -331,6 +403,9 @@ void _mm512_prefetch_i64gather_ps(__m512i vindex, void const * base_addr, int sc
 {
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -365,6 +440,9 @@ void _mm512_prefetch_i64gather_pd(__m512i vindex, void const * base_addr, int sc
 {
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -399,6 +477,9 @@ void _mm512_prefetch_i32scatter_ps(void *base_addr, __m512i vindex, int scale, i
 {
     int64_t addr[0x10];
 
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -457,6 +538,9 @@ void _mm512_prefetch_i32scatter_pd(void *base_addr, __m256i vindex, int scale, i
 {
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i32x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -490,6 +574,9 @@ void _mm512_prefetch_i32scatter_pd(void *base_addr, __m256i vindex, int scale, i
 void _mm512_prefetch_i32gather_ps(__m512i vindex, void const * base_addr, int scale, int hint)
 {
     int64_t addr[0x10];
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -547,6 +634,9 @@ void _mm512_prefetch_i32gather_pd(__m256i vindex, void const * base_addr, int sc
 {
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i32x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -583,6 +673,9 @@ void _mm512_prefetch_i32extscatter_ps(void *base_addr, __m512i vindex, _MM_UPCON
     (void)conv;
     int64_t addr[0x10];
 
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -643,6 +736,9 @@ void _mm512_prefetch_i32extgather_ps(__m512i vindex, void const *base_addr,
     (void)conv;
     int64_t addr[0x10];
 
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -702,6 +798,9 @@ void _mm512_mask_prefetch_i64scatter_ps(void *base_addr, __mmask16 k, __m512i vi
     int i;
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -733,6 +832,9 @@ void _mm512_mask_prefetch_i64scatter_pd(void *base_addr, __mmask8 k, __m512i vin
     int i;
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -764,6 +866,9 @@ void _mm512_mask_prefetch_i64gather_ps(__m512i vindex, __mmask8 k, void const * 
     int i;
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -795,6 +900,9 @@ void _mm512_mask_prefetch_i64gather_pd(__m512i vindex, __mmask8 k, void const * 
     int i;
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i64x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s64(vindex.vect_s64[1], 0) * scale;
@@ -826,6 +934,9 @@ void _mm512_mask_prefetch_i32scatter_ps(void *base_addr, __mmask16 k, __m512i vi
     int i;
     int64_t addr[0x10];
 
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -865,6 +976,9 @@ void _mm512_mask_prefetch_i32scatter_pd(void *base_addr, __mmask8 k, __m256i vin
     int i;
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i32x8_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -896,6 +1010,9 @@ void _mm512_mask_prefetch_i32gather_ps(__m512i vindex, __mmask16 k, void const *
     int i;
     int64_t addr[0x10];
 
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -935,6 +1052,9 @@ void _mm512_mask_prefetch_i32gather_pd(__m512i vindex, __mmask16 k, void const *
     int i;
     int64_t addr[0x8];
 
+    if (avx2ki_prefetch_i32x8_m512_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -967,6 +1087,9 @@ void _mm512_mask_prefetch_i32extscatter_ps(void *base_addr, __m512i vindex, int 
     int i;
     int64_t addr[0x10];
 
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -1006,6 +1129,9 @@ void _mm512_mask_prefetch_i32extgather_ps(__m512i vindex, __mmask16 k, void cons
     int i;
     int64_t addr[0x10];
 
+    if (avx2ki_prefetch_i32x16_addr_overflows(base_addr, vindex, scale)) {
+        return;
+    }
     addr[0] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0) * scale;
     addr[1] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 1) * scale;
     addr[0x2] = (int64_t)base_addr + (int64_t)vgetq_lane_s32(vindex.vect_s32[0], 0x2) * scale;
@@ -2936,6 +3062,9 @@ void *_mm_malloc(size_t size, size_t align)
     }
     if (align == 0x2 || (sizeof(void *) == 0x8 && align == 0x4)) {
         align = sizeof(void *);
+    }
+    if (align == 0 || (align & (align - 1)) != 0 || align % sizeof(void *) != 0) {
+        return NULL;
     }
     if (posix_memalign(&ptr, align, size) == 0) {
         return ptr;

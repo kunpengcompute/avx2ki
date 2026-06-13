@@ -343,6 +343,7 @@ FORCE_INLINE uint32_t set_fpcr_ftz()
 FORCE_INLINE void compressstoreu_epi8(char **base_addr, __mmask16 k, __m128i a)
 {
     int i, j;
+    /* Compress-store writes a mask-dependent number of bytes; callers must not treat k as secret data. */
     for (i = 0, j = 1; i < 0x10; ++i, j <<= 1) {
         if (k & j) {
             **base_addr = a.int8x16_ptr[i];
