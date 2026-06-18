@@ -22,7 +22,24 @@ from resultcheck import ResultCheck
 from ssh import SSH
 from commonutil import *
 import sys
+import shlex
 import time
+
+
+def shell_quote(value):
+    return shlex.quote(value)
+
+
+def remote_rm_path(path):
+    return "rm -rf -- " + shell_quote(path)
+
+
+def remote_rm_children(path):
+    return "find " + shell_quote(path) + " -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +"
+
+
+def remote_rm_name(path, name_pattern):
+    return "find " + shell_quote(path) + " -maxdepth 1 -name " + shell_quote(name_pattern) + " -exec rm -rf -- {} +"
 
 if __name__ == "__main__":
     #获取比对工具根目录
@@ -56,14 +73,14 @@ if __name__ == "__main__":
     '''
     T1 = time.time()
     rc = ResultCheck()
-    exec_shell.local_onetime_shell("make clean", CmdRootDir)
-    exec_shell.local_onetime_shell("rm -rf *", InputDataDir)
-    exec_shell.local_onetime_shell("rm -rf *", X86DataDir)
-    exec_shell.local_onetime_shell("rm -rf *", ArmDataDir)
-    exec_shell.remote_onetime_shell("rm -rf " + CPrjRootDir)
-    local_res = exec_shell.local_onetime_shell("make rand", CmdRootDir)
+    exec_shell.local_onetime_shell(["make", "clean"], CmdRootDir)
+    exec_shell.local_remove_matching("*", InputDataDir)
+    exec_shell.local_remove_matching("*", X86DataDir)
+    exec_shell.local_remove_matching("*", ArmDataDir)
+    exec_shell.remote_onetime_shell(remote_rm_path(CPrjRootDir))
+    local_res = exec_shell.local_onetime_shell(["make", "rand"], CmdRootDir)
     res = "".join("%s" %i for i in local_res)
-    rand_file = exec_shell.local_onetime_shell("ls " + RandExe, CmdRootDir)
+    rand_file = exec_shell.local_list_matching(RandExe, CmdRootDir)
     file_res = "".join("%s" %i for i in rand_file)
     fileflag = rc.FileCheck(file_res)
     T2 =time.time()
@@ -76,7 +93,7 @@ if __name__ == "__main__":
     print(r'耗时：%s us' %int((T2 - T1)*1000))
 
     T1 = time.time()
-    local_res = exec_shell.local_onetime_shell("make rrand", CmdRootDir)
+    local_res = exec_shell.local_onetime_shell(["make", "rrand"], CmdRootDir)
     res = "".join("%s" %i for i in local_res)
     numSuccess, numTotle, flag = rc.SuccessCheck(res)
     T2 =time.time()
@@ -87,7 +104,7 @@ if __name__ == "__main__":
     else:
         print(r'本地数据生成 %s / %s' % (numSuccess, numTotle))
     print(r'耗时：%s us' %int((T2 - T1)*1000))
-    exec_shell.local_onetime_shell("make clean", CmdRootDir)
+    exec_shell.local_onetime_shell(["make", "clean"], CmdRootDir)
 
     T1 = time.time()
     ssh_service.scp_put_dir(CPrjRootDir, CPrjRootDir)
@@ -96,12 +113,14 @@ if __name__ == "__main__":
     print(r'耗时：%s us' %int((T2 - T1)*1000))
     time.sleep(3)
     T1 = time.time()
-    exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/googletest-release-1.8.0")
-    exec_shell.remote_onetime_shell("rm -rf " + PrjTestDir + "/test_tool_bins/gtest/lib*")
-    exec_shell.remote_onetime_shell("unzip -d " + PrjTestDir + " " + PrjTestDir + "/gtest-download/googletest-release-1.8.0.zip")
-    remote_res = exec_shell.remote_onetime_shell("cd " + CmdRootDir + "; make")
+    exec_shell.remote_onetime_shell(remote_rm_path(PrjTestDir + "/googletest-release-1.8.0"))
+    exec_shell.remote_onetime_shell(remote_rm_name(PrjTestDir + "/test_tool_bins/gtest", "lib*"))
+    exec_shell.remote_onetime_shell("unzip -d " + shell_quote(PrjTestDir) + " " +
+        shell_quote(PrjTestDir + "/gtest-download/googletest-release-1.8.0.zip"))
+    remote_res = exec_shell.remote_onetime_shell("cd " + shell_quote(CmdRootDir) + " && make")
     res = "".join("%s" %i for i in remote_res)
-    func_file = exec_shell.remote_onetime_shell("ls " + FuncExe)
+    func_file = exec_shell.remote_onetime_shell("find " + shell_quote(os.path.dirname(FuncExe)) +
+        " -maxdepth 1 -name " + shell_quote(os.path.basename(FuncExe)))
     file_res = "".join("%s" %i for i in func_file)
     fileflag = rc.FileCheck(file_res)
     T2 =time.time()
@@ -114,7 +133,7 @@ if __name__ == "__main__":
     print(r'耗时：%s us' %int((T2 - T1)*1000))
 
     T1 = time.time()
-    remote_res = exec_shell.remote_onetime_shell("cd " + CmdRootDir + "; make rfunc")
+    remote_res = exec_shell.remote_onetime_shell("cd " + shell_quote(CmdRootDir) + " && make rfunc")
     res = "".join("%s" %i for i in remote_res)
     print(remote_res)
     print("-----")
@@ -133,7 +152,7 @@ if __name__ == "__main__":
     T1 = time.time()
     ssh_service.scp_get_dir(X86DataDir, DataDir)
     time.sleep(3)
-    x86_files = exec_shell.local_onetime_shell("ls " + X86DataDir + "*", CmdRootDir)
+    x86_files = exec_shell.local_list_matching("*", X86DataDir)
     res = "".join("%s" %i for i in x86_files)
     fileflag = rc.TxtCheck(res)
     T2 =time.time()
@@ -146,9 +165,9 @@ if __name__ == "__main__":
     print(r'耗时：%s us' %int((T2 - T1)*1000))
 
     T1 = time.time()
-    local_res = exec_shell.local_onetime_shell("make", CmdRootDir)
+    local_res = exec_shell.local_onetime_shell(["make"], CmdRootDir)
     res = "".join("%s" %i for i in local_res)
-    func_file = exec_shell.local_onetime_shell("ls " + FuncExe, CmdRootDir)
+    func_file = exec_shell.local_list_matching(FuncExe, CmdRootDir)
     file_res = "".join("%s" %i for i in func_file)
     fileflag = rc.FileCheck(file_res)
     T2 =time.time()
@@ -161,7 +180,7 @@ if __name__ == "__main__":
     print(r'耗时：%s us' %int((T2 - T1)*1000))
 
     T1 = time.time()
-    local_res = exec_shell.local_onetime_shell("make rfunc", CmdRootDir)
+    local_res = exec_shell.local_onetime_shell(["make", "rfunc"], CmdRootDir)
     res = "".join("%s" %i for i in local_res)
     numSuccess, numTotle, flag = rc.SuccessCheck(res)
     T2 =time.time()

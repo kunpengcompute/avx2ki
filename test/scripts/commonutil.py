@@ -23,7 +23,7 @@ import xlrd
 import paramiko
 from datetime import datetime
 # from tkinter import _flatten as flatt
-from paramiko import Transport,SSHClient,SFTPClient,RSAKey,AutoAddPolicy
+from paramiko import Transport,SSHClient,SFTPClient,RSAKey
 import numpy as np
 import ctypes as ctp
 import secrets as sec
