@@ -84,7 +84,7 @@ avx2kiver.h.in                     # 版本头模板
 
 ## 版本说明书
 
-版本对齐与当前仓库状态说明请参见《[版本说明书](docs/zh/release_notes.md)》。
+版本对齐与当前仓库状态说明请参见《[版本说明书](docs/zh/release_note.md)》。
 
 ## 环境部署
 
