@@ -53,7 +53,7 @@ docs/
     ├── api_reference.md           # API reference
     ├── installation_guide.md      # Installation guide
     ├── quick_start.md             # Quick start guide
-    └── release_notes.md           # Release notes
+    └── release_note.md           # Release notes
 
 # Code directory
 include/
