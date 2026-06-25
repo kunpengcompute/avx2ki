@@ -57,27 +57,27 @@ docs/
 
 # 代码目录
 include/
-├── avx.h                          # 公开 intrinsic 接口声明
+├── avx.h                          # 公开intrinsic接口声明
 ├── avx2ki.h                       # 总入口头文件
 ├── avx2ki_core.h                  # 版本与核心接口
 ├── avx2ki_type.h                  # 类型、枚举、状态码、宏定义
-└── operatoroverload.h             # C++ 运算符重载
+└── operatoroverload.h             # C++运算符重载
 src/
-├── avx2neon/                      # NEON 后端实现
-├── avx2sve/                       # SVE 256-bit 后端实现
-├── avx2sve512/                    # SVE 512-bit 后端实现
+├── avx2neon/                      # NEON后端实现
+├── avx2sve/                       # SVE 256-bit后端实现
+├── avx2sve512/                    # SVE 512-bit后端实现
 ├── common/                        # 公共实现
 ├── CMakeLists.txt                 # 子目录构建入口
 └── unsupport.txt                  # 当前实现文件之一
 test/
 ├── avx2ki/                        # 功能测试与性能测试用例
-├── build/                         # Makefile 构建入口
+├── build/                         # Makefile构建入口
 ├── common/                        # 测试公共代码
-├── gtest-download/                # GoogleTest 下载脚本
+├── gtest-download/                # GoogleTest下载脚本
 ├── gtest-parallel/                # 并行测试工具
 └── scripts/                       # 数据准备与自动化脚本
 build.sh                           # 主构建脚本
-CMakeLists.txt                     # 顶层 CMake 配置
+CMakeLists.txt                     # 顶层CMake配置
 config.cmake.in                    # 编译选项与版本配置
 avx2kiver.h.in                     # 版本头模板
 ```
@@ -118,11 +118,11 @@ avx2kiver.h.in                     # 版本头模板
 
 **致数据所有者**
 
-如果您不希望您的数据集等信息在 AVX2KI 仓库中被提及，或希望更新相关描述，请在 GitCode 提交 issue，我们将根据您的要求删除或更新相关描述。感谢您的理解与支持。
+如果您不希望您的数据集等信息在AVX2KI仓库中被提及，或希望更新相关描述，请在GitCode提交issue，我们将根据您的要求删除或更新相关描述。感谢您的理解与支持。
 
 ## License
 
-本仓库代码采用 MIT License，详见 [LICENSE](LICENSE)。
+本仓库代码采用MIT License，详见 [LICENSE](LICENSE)。
 
 除非另有说明，本文档内容与仓库代码一并发布和维护。
 
@@ -136,6 +136,6 @@ avx2kiver.h.in                     # 版本头模板
 
 ## 致谢
 
-AVX2KI代码和文档体现了 Kunpeng BoostKit相关工程实践，也依赖社区贡献者对ARM平台SIMD兼容迁移的持续投入。
+AVX2KI代码和文档体现了Kunpeng BoostKit相关工程实践，也依赖社区贡献者对ARM平台SIMD兼容迁移的持续投入。
 
 感谢所有为AVX2KI提交实现、测试、问题反馈和文档改进的开发者。
