@@ -37,7 +37,7 @@
 |openEuler 22.03 LTS SP3|Kunpeng 920 series|GCC 10.3.1|
 
 >![](public_sys-resources/icon-note.gif) **NOTE**
->AVX2KI supports GCC 10.3.1 and later. If the GCC version is earlier than 10.3.1, upgrade it.
+>AVX2KI supports GCC 7.3.0 and later versions. In GCC versions earlier than GCC 10, only AVX2NEON can be used. To use both AVX2SVE and AVX2SVE512, you are advised to upgrade GCC to a version later than 10.3.
 
 ### Virus Scan Results
 

@@ -37,7 +37,7 @@
 |openEuler 22.03 LTS SP3|鲲鹏920系列处理器|GCC 10.3.1|
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
->AVX2KI仅支持GCC 10.3.1及以上版本，若GCC版本低于10.3.1请先手动升级GCC版本。
+>AVX2KI仅支持GCC 7.3.0及以上版本，且GCC 10以下的版本仅支持AVX2NEON。若需使用AVX2SVE、AVX2SVE512，推荐升级到GCC 10.3以上。
 
 ### 病毒扫描结果
 
