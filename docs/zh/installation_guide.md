@@ -22,56 +22,53 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
 
 1. 为阻止缓冲区溢出攻击，建议在安装KSL前开启使用ASLR（Address Space Layout Randomization）。
 
-    >![](public_sys-resources/icon-note.gif) **说明：** 
-    >ASLR技术通过对堆、栈、共享库映射等线性区布局的随机化，增加攻击者预测目的地址的难度，防止攻击者直接定位攻击代码位置。该技术可作用于堆、栈、内存映射区（mmap基址、shared libraries、vdso页）。
+   >![](public_sys-resources/icon-note.gif) **说明：** 
+   >ASLR技术通过对堆、栈、共享库映射等线性区布局的随机化，增加攻击者预测目的地址的难度，防止攻击者直接定位攻击代码位置。该技术可作用于堆、栈、内存映射区（mmap基址、shared libraries、vdso页）。
 
-    ```shell
-    echo 2 >/proc/sys/kernel/randomize_va_space
-    ```
+   ```shell
+   echo 2 >/proc/sys/kernel/randomize_va_space
+   ```
 
 2. 克隆代码仓库
 
-    ```shell
-    git clone https://gitcode.com/boostkit/avx2ki.git
-    ```
+   ```shell
+   git clone https://gitcode.com/boostkit/avx2ki.git
+   ```
 
 3. 编译安装
 
-    ```shell
-    sh build.sh
-    ```
-
-    ```shell
-    sh install.sh
-    ```
+   ```shell
+   sh build.sh
+   sh install.sh
+   ```
 
 4. 安装结束后，增加二进制库目录到环境变量。
 
-    ```shell
-    sudo sh -c 'printf "\n# AVX2KI/KSL\nexport LD_LIBRARY_PATH=/usr/local/ksl/lib:${LD_LIBRARY_PATH}\n" >> /etc/profile'
-    ```
+   ```shell
+   sudo sh -c 'printf "\n# AVX2KI/KSL\nexport LD_LIBRARY_PATH=/usr/local/ksl/lib:${LD_LIBRARY_PATH}\n" >> /etc/profile'
+   ```
 
 **安装后验证<a name="section193111321616"></a>**
 
 1. 执行**source**命令或重新登录终端使环境变量生效。
 
-    ```shell
-    source /etc/profile
-    ```
+   ```shell
+   source /etc/profile
+   ```
 
 2. 查看环境变量LD\_LIBRARY\_PATH是否包含KSL的安装路径“/usr/local/ksl/lib“。
 
-    ```shell
-    env | grep LD_LIBRARY_PATH
-    ```
+   ```shell
+   env | grep LD_LIBRARY_PATH
+   ```
 
-    回显结果包含安装路径，说明安装成功，如下所示。
+   回显结果包含安装路径，说明安装成功，如下所示。
 
-    ```text
-    LD_LIBRARY_PATH=/usr/local/ksl/lib:
-    ```
+   ```text
+   LD_LIBRARY_PATH=/usr/local/ksl/lib:
+   ```
 
-    安装成功后在安装路径（默认路径是“/usr/local/ksl”）下生成相应文件，其中，“include”文件夹包含子库的头文件，“lib”文件夹包含了系统库的动态库文件。
+   安装成功后在安装路径（默认路径是“/usr/local/ksl”）下生成相应文件，其中，“include”文件夹包含子库的头文件，“lib”文件夹包含了系统库的动态库文件。
 
 3. 使用时，请在GCC编译选项中添加动态库所在路径，链接需要使用的动态库文件，编译后用**ldd**命令检查程序依赖库是否准确链接。若需要使用AVX2KI，请在编译时添加：
 
@@ -86,22 +83,22 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
 
 1. 执行**rm**命令卸载KSL。
 
-    ```shell
-    rm /usr/local/ksl -rf
-    sudo sed -i.bak '\#/usr/local/ksl/lib#d' /etc/profile
-    source /etc/profile
-    ```
+   ```shell
+   rm /usr/local/ksl -rf
+   sudo sed -i.bak '\#/usr/local/ksl/lib#d' /etc/profile
+   source /etc/profile
+   ```
 
 2. 查看“/usr/local/ksl”目录，确认安装目录“/usr/local/ksl”已被删除。
 
-    ```shell
-    ll /usr/local/ksl
-    ```
+   ```shell
+   ll /usr/local/ksl
+   ```
 
-    回显信息中显示找不到该目录，则安装目录删除成功。
+   回显信息中显示找不到该目录，则安装目录删除成功。
 
 3. 确认“/etc/profile”文件中已删除“/usr/local/ksl”相关环境变量。
 
-    ```shell
-    cat /etc/profile
-    ```
+   ```shell
+   cat /etc/profile
+   ```
