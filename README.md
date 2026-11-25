@@ -122,9 +122,9 @@ avx2kiver.h.in                     # 版本头模板
 
 ## License
 
-本仓库代码采用MIT License，详见 [LICENSE](LICENSE)。
+本仓库代码与文档采用木兰宽松许可证，第2版（Mulan PSL v2），详见 [LICENSE](LICENSE)。
 
-除非另有说明，本文档内容与仓库代码一并发布和维护。
+第三方组件 `test/gtest-parallel/` 保留其原有的 Apache License 2.0 授权，详见 [test/gtest-parallel/LICENSE](test/gtest-parallel/LICENSE) 与 [NOTICE](NOTICE)。
 
 ## 贡献声明
 

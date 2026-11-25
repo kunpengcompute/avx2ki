@@ -122,9 +122,9 @@ If you do not want your dataset to be mentioned in the AVX2KI repository, or if 
 
 ## License
 
-The code in this repository is licensed under the MIT License. For details, see [LICENSE](LICENSE).
+The code and documentation in this repository are licensed under Mulan PSL v2 (Mulan Permissive Software License, Version 2). For details, see [LICENSE](LICENSE).
 
-Unless otherwise specified, the content of this documentation is released and maintained together with the repository code.
+The third-party component under `test/gtest-parallel/` remains licensed under its original Apache License 2.0. For details, see [test/gtest-parallel/LICENSE](test/gtest-parallel/LICENSE) and [NOTICE](NOTICE).
 
 ## Contribution Statement
 
