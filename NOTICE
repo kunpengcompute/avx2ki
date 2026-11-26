@@ -1,0 +1,59 @@
+AVX2KI
+Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+
+AVX2KI is licensed under Mulan PSL v2.
+You can use this software according to the terms and conditions of the Mulan PSL v2.
+You may obtain a copy of Mulan PSL v2 at:
+         http://license.coscl.org.cn/MulanPSL2
+
+See the LICENSE file in the root directory for the full license text.
+
+================================================================================
+Third-Party Components
+================================================================================
+
+1. gtest-parallel
+   Location: test/gtest-parallel/
+   Copyright 2013, 2017 Google Inc.
+   License: Apache License, Version 2.0
+   Full license text: test/gtest-parallel/LICENSE
+   Note: This component is vendored unmodified third-party code. It is NOT
+   covered by the Mulan PSL v2 license of the AVX2KI project. Its original
+   copyright notices and license headers have been retained.
+
+2. Google Test (googletest) 1.8.0
+   Location: not vendored; downloaded on demand by
+             test/gtest-download/download.sh (see test/gtest-download/download.xml)
+   Copyright 2008 Google Inc.
+   License: BSD 3-Clause "New" or "Revised" License
+   Note: Used only by the test framework; it is not part of the distributed
+   AVX2KI library or header package. The BSD 3-Clause text is reproduced below.
+
+   Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions are met:
+
+   * Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+   * Neither the name of Google Inc. nor the names of its contributors may be
+     used to endorse or promote products derived from this software without
+     specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+   AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+   ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+   LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+   CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+   SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+   INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+   CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+   ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+   POSSIBILITY OF SUCH DAMAGE.
+
+3. Documentation icons
+   Location: docs/en/public_sys-resources/, docs/zh/public_sys-resources/
+   Files: icon-*.gif
+   License: covered by the Mulan PSL v2 license of the AVX2KI project.
