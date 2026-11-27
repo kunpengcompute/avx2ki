@@ -48,12 +48,14 @@ The following table provides representative examples of APIs filtered from publi
 # Documentation directory
 README_EN.md                       # Project introduction
 LICENSE                            # Repository license
+NOTICE                             # Third-party notices
 docs/
+├── LICENSE                        # Documentation license
 └── en/
     ├── api_reference.md           # API reference
     ├── installation_guide.md      # Installation guide
     ├── quick_start.md             # Quick start guide
-    └── release_note.md           # Release notes
+    └── release_note.md            # Release notes
 
 # Code directory
 include/
