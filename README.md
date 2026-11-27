@@ -48,12 +48,14 @@ AVX2KI面向ARM/AArch64平台的x86 SIMD intrinsic兼容层实现。它通过NEO
 # 文档目录
 README.md                          # 项目总览
 LICENSE                            # 仓库许可证
+NOTICE                             # 第三方组件声明
 docs/
+├── LICENSE                        # 文档许可证
 └── zh/
     ├── api_reference.md           # API参考
     ├── installation_guide.md      # 安装指南
     ├── quick_start.md             # 快速入门
-    └── release_note.md           # 版本说明
+    └── release_note.md            # 版本说明
 
 # 代码目录
 include/
