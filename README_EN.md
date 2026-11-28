@@ -50,7 +50,6 @@ README_EN.md                       # Project introduction
 LICENSE                            # Repository license
 NOTICE                             # Third-party notices
 docs/
-├── LICENSE                        # Documentation license
 └── en/
     ├── api_reference.md           # API reference
     ├── installation_guide.md      # Installation guide

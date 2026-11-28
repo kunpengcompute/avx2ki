@@ -50,7 +50,6 @@ README.md                          # 项目总览
 LICENSE                            # 仓库许可证
 NOTICE                             # 第三方组件声明
 docs/
-├── LICENSE                        # 文档许可证
 └── zh/
     ├── api_reference.md           # API参考
     ├── installation_guide.md      # 安装指南
