@@ -416,3 +416,9 @@ Avx2kiResult AVX2KI\_GetProductVersion\(Avx2kiProVersion \*packageInfo\);
 
     >![](public_sys-resources/icon-note.gif) **说明：**
     >以上版本号和编译时间以实际运行结果为准，上述结果仅供参考。
+
+## 修订记录
+ 
+|文档版本| 发布日期   | 修改说明         |
+|----------| ---------- | ---------------- |
+|01| 2025-06-30 | 第一次正式发布。 |

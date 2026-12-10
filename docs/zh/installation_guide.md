@@ -104,3 +104,9 @@ openEuler操作系统[openEuler下载页面](https://www.openeuler.openatom.cn/z
    ```shell
    cat /etc/profile
    ```
+
+## 修订记录
+ 
+|文档版本| 发布日期   | 修改说明         |
+|----------| ---------- | ---------------- |
+|01| 2025-06-30 | 第一次正式发布。 |
