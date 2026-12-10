@@ -1,5 +1,7 @@
 # 安装指南
 
+本文档介绍AVX2KI的安装与使用流程，涵盖已验证环境、编译安装、安装后验证与卸载操作，适用于在鲲鹏平台使用AVX2KI的开发者。
+
 ## 已验证环境
 
 为保证您可以顺利安全地使用AVX2KI，请确保所使用的环境信息在已验证环境范围内。
@@ -10,7 +12,7 @@
 |openEuler 22.03 LTS SP1|鲲鹏920系列处理器|GCC 10.3.1|
 |openEuler 22.03 LTS SP3|鲲鹏920系列处理器|GCC 10.3.1|
 
-openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/download/?archive=true)。
+openEuler操作系统[openEuler下载页面](https://www.openeuler.openatom.cn/zh/download/?archive=true)。
 
 >![](public_sys-resources/icon-notice.gif) **须知：** 
 >
@@ -56,7 +58,7 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
    source /etc/profile
    ```
 
-2. 查看环境变量LD\_LIBRARY\_PATH是否包含KSL的安装路径“/usr/local/ksl/lib“。
+2. 查看环境变量LD\_LIBRARY\_PATH是否包含KSL的安装路径“/usr/local/ksl/lib”。
 
    ```shell
    env | grep LD_LIBRARY_PATH
@@ -64,7 +66,7 @@ openEuler操作系统[获取链接](https://www.openeuler.openatom.cn/zh/downloa
 
    回显结果包含安装路径，说明安装成功，如下所示。
 
-   ```text
+   ```output
    LD_LIBRARY_PATH=/usr/local/ksl/lib:
    ```
 

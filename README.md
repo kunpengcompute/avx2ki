@@ -1,10 +1,12 @@
 # AVX2KI介绍
 
+本文档介绍AVX2KI Intrinsic接口集合库，涵盖类型与宏定义、核心接口、NEON/SVE后端与测试模块，适用于将Intel Intrinsics指令迁移适配到鲲鹏ARM平台的开发者。
+
 <!--## 最新消息-->
 
 ## 简介
 
-AVX2KI（Avx To Kunpeng Intrinsic）是Intel Intrinsics指令函数的Arm实现的一款接口集合库，将传统平台的Intrinsic接口集合使用鲲鹏指令重新实现，并封装为独立的接口模块（C语言头文件方式），以减少大量迁移项目重复开发的工作量。用户可以通过将头文件导入应用程序继续使用传统平台的Intrinsic函数。
+AVX2KI（Avx To Kunpeng Intrinsic）是Intel Intrinsics指令函数的ARM实现的一款接口集合库，将传统平台的Intrinsic接口集合使用鲲鹏指令重新实现，并封装为独立的接口模块（C语言头文件方式），以减少大量迁移项目重复开发的工作量。用户可以通过将头文件导入应用程序继续使用传统平台的Intrinsic函数。
 
 AVX2KI面向ARM/AArch64平台的x86 SIMD intrinsic兼容层实现。它通过NEON、SVE 256-bit和SVE 512-bit后端，为使用Intel风格intrinsic接口的代码提供迁移基础，帮助业务在鲲鹏ARM平台上以较小源码改动完成编译和运行适配。
 
@@ -99,10 +101,10 @@ avx2kiver.h.in                     # 版本头模板
 
 | 资源名称 | 资源简介 |
 | -- | -- |
-| [版本说明书](docs/zh/release_note.md) | 提供AVX2KI仓库的默认版本、文档更新时间和已知限制。 |
-| [安装指南](docs/zh/installation_guide.md) | 提供AVX2KI安装的依赖、环境变量、构建命令、产物目录和安装方式。 |
-| [快速入门](docs/zh/quick_start.md) | 提供AVX2KI的最小编译示例、版本查询和Intrinsic调用示例。 |
-| [API参考](docs/zh/api_reference.md) | 提供AVX2KI的主要头文件、版本结构体、状态码和代表性接口。 |
+| 《[版本说明书](docs/zh/release_note.md)》 | 提供AVX2KI仓库的默认版本、文档更新时间和已知限制。 |
+| 《[安装指南](docs/zh/installation_guide.md)》 | 提供AVX2KI安装的依赖、环境变量、构建命令、产物目录和安装方式。 |
+| 《[快速入门](docs/zh/quick_start.md)》 | 提供AVX2KI的最小编译示例、版本查询和Intrinsic调用示例。 |
+| 《[API参考](docs/zh/api_reference.md)》 | 提供AVX2KI的主要头文件、版本结构体、状态码和代表性接口。 |
 
 ## 免责声明
 
