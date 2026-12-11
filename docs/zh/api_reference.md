@@ -50,13 +50,13 @@ AVX指令即英特尔内部指令，只适用于x86架构，AVX2KI库实现的�
 
     运行结果如下。
 
-    ```text
+    ```output
     dst: 7 16 4 -13
     ```
 
 ## AVX重载运算类
 
-计算AVX向量间的加、减、乘、除以及自加、自减、自乘和自除的重载运算。
+计算AVX向量间的加、减、乘、除、与、或、异或以及自加、自减、自乘、自除、自与、自或、自异或的重载运算。
 
 **接口定义<a name="zh-cn_topic_0000001145192383_zh-cn_topic_0000001088677410_section14825mcpsimp"></a>**
 
@@ -286,7 +286,7 @@ AVX指令即英特尔内部指令，只适用于x86架构，AVX2KI库实现的�
 
 **参数<a name="zh-cn_topic_0000001145192383_zh-cn_topic_0000001088677410_section14835mcpsimp"></a>**
 
-|**参数名**|描述|取值范围|**输入/输出**|
+|参数名|描述|取值范围|输入/输出|
 |--|--|--|--|
 |a|指令向量数据类型的引用。|不限|输入/输出|
 |b|指令向量数据类型的引用。|不限|输入|
@@ -337,7 +337,7 @@ AVX指令即英特尔内部指令，只适用于x86架构，AVX2KI库实现的�
 
     运行结果：
 
-    ```text
+    ```output
     dst: 7 16
     ```
 
@@ -404,7 +404,7 @@ Avx2kiResult AVX2KI\_GetProductVersion\(Avx2kiProVersion \*packageInfo\);
 
     运行结果：
 
-    ```text
+    ```output
     Product Name: Kunpeng Boostkit
     Product Version: 23.0.RC2
     Component Name: BoostKit-ksl
@@ -416,3 +416,9 @@ Avx2kiResult AVX2KI\_GetProductVersion\(Avx2kiProVersion \*packageInfo\);
 
     >![](public_sys-resources/icon-note.gif) **说明：**
     >以上版本号和编译时间以实际运行结果为准，上述结果仅供参考。
+
+## 修订记录
+ 
+|文档版本| 发布日期   | 修改说明         |
+|----------| ---------- | ---------------- |
+|01| 2025-06-30 | 第一次正式发布。 |
