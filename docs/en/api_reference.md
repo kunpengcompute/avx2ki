@@ -2,6 +2,8 @@
 
 When applications that use Intel intrinsic instructions are ported from the x86 architecture to the Kunpeng architecture, the instructions need to be further developed because the names and functions of AArch64 instructions are different from those of x86 instructions. Therefore, a huge porting workload is generated. In this project, common AVX instructions are encapsulated as independent modules to reduce repeated development workload. Even when AVX instructions are replaced by the corresponding NEON or SVE SIMD instructions, the instruction names and functions remain unchanged. You can import related header files to application software to call corresponding instructions.
 
+The examples below link against the NEON library (`-lavx2neon`). For SVE, select the linker option in the [Installation Guide](./installation_guide.md) and use the corresponding compiler options in the [Quick Start](./quick_start.md).
+
 ## AVX Instruction Class
 
 AVX instructions are Intel intrinsic instructions applicable to the x86 architecture only. The instruction names and functions implemented by the AVX2KI library remain identical to those of the AVX instructions.
@@ -39,7 +41,7 @@ AVX instructions are Intel intrinsic instructions applicable to the x86 architec
 4. Compile the **testavx.cpp** file and specify the name of the output executable file as **testavx**.
 
     ```shell
-    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2ki
+    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2neon
     ```
 
 5. Run the **testavx** executable file.
@@ -332,7 +334,7 @@ Instruction vector data of the same type as the input parameters.
 2. Perform compilation.
 
     ```shell
-    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2ki
+    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2neon
     ```
 
     Output:
@@ -399,7 +401,7 @@ Avx2kiResult AVX2KI\_GetProductVersion\(Avx2kiProVersion \*packageInfo\);
 2. Perform compilation.
 
     ```shell
-    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2ki
+    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2neon
     ```
 
     Output:

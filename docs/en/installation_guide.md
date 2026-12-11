@@ -74,9 +74,8 @@ Download a required openEuler version from [Download Center](https://www.openeul
 
     After the installation, related files are generated in the installation path (`/usr/local/ksl` by default). The `include` folder contains the header files of the sub-libraries, and the `lib` folder contains the dynamic library files of KSL.
 
-3. Add the dynamic library path to the GCC compilation option to link the required dynamic library file. After compilation, run the **ldd** command to check that the dependency library of the program is correctly linked. To use AVX2KI, add the following option during compilation:
+3. Add the dynamic library path to the GCC compilation option to link the required dynamic library file. After compilation, run the **ldd** command to check that the dependency library of the program is correctly linked. Choose one of the following sets of options based on the target server’s instruction set and the libraries installed:
 
-   - For the version automatically adapted to the current server: `-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2ki`
    - For the NEON instruction implemented version: `-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2neon`
    - For the SVE instruction implemented version (256-bit): `-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2sve`
    - For the SVE instruction implemented version (512-bit): `-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2sve512`
