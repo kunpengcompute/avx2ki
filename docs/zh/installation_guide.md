@@ -72,9 +72,8 @@ openEuler操作系统[openEuler下载页面](https://www.openeuler.openatom.cn/z
 
    安装成功后在安装路径（默认路径是“/usr/local/ksl”）下生成相应文件，其中，“include”文件夹包含子库的头文件，“lib”文件夹包含了系统库的动态库文件。
 
-3. 使用时，请在GCC编译选项中添加动态库所在路径，链接需要使用的动态库文件，编译后用**ldd**命令检查程序依赖库是否准确链接。若需要使用AVX2KI，请在编译时添加：
+3. 使用时，请在GCC编译选项中添加动态库所在路径，链接需要使用的动态库文件，编译后用**ldd**命令检查程序依赖库是否准确链接。请根据目标服务器的指令集和已安装的库，选择以下一组选项：
 
-   - 当前服务器自适配版本：**-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2ki**
    - NEON指令实现版本：**-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2neon**
    - 256长度SVE指令实现版本：**-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2sve**
    - 512长度SVE指令实现版本：**-I /usr/local/ksl/include -L /usr/local/ksl/lib -lavx2sve512**

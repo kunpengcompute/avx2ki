@@ -2,6 +2,8 @@
 
 当使用英特尔内部指令的应用程序从x86架构移植到鲲鹏架构时，由于Arm64指令名称和功能与x86不同，需要进一步开发指令。因此，会造成巨大的移植工作量。在本项目中，常用的AVX指令被封装为独立的模块，以减少重复开发工作量。AVX指令被相关的NEON或者SVE等SIMD指令取代，而指令名称和功能保持不变。用户可以通过将相关头文件导入应用软件来调用相应的指令。
 
+以下编译示例使用 NEON 库（`-lavx2neon`）。使用 SVE 库时，请按[安装指南](./installation_guide.md)选择链接选项，并按[快速入门](./quick_start.md)设置对应的编译选项。
+
 ## AVX指令类
 
 AVX指令即英特尔内部指令，只适用于x86架构，AVX2KI库实现的指令类名称和功能与AVX指令保持一致。
@@ -39,7 +41,7 @@ AVX指令即英特尔内部指令，只适用于x86架构，AVX2KI库实现的�
 4. 编译testavx.cpp文件，指定输出的可执行文件名称为testavx。
 
     ```shell
-    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2ki
+    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2neon
     ```
 
 5. 执行可执行文件testavx。
@@ -332,7 +334,7 @@ AVX指令即英特尔内部指令，只适用于x86架构，AVX2KI库实现的�
 2. 编译。
 
     ```shell
-    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2ki
+    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2neon
     ```
 
     运行结果：
@@ -399,7 +401,7 @@ Avx2kiResult AVX2KI\_GetProductVersion\(Avx2kiProVersion \*packageInfo\);
 2. 编译。
 
     ```shell
-    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2ki
+    g++ testavx.cpp -o testavx -I/usr/local/ksl/include -L/usr/local/ksl/lib -lavx2neon
     ```
 
     运行结果：
