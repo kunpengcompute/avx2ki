@@ -1,0 +1,205 @@
+name: PR-Pipeline_avx2ki
+
+on: # 自动触发工作流运行的触发条件
+  #workflow_dispatch:            # 界面手动运行
+  pull_request_target:
+    types: ["open", "reopen", "update"]
+    branches: [ "*" ]
+  pr_comment:                    # PR 评论触发
+    types: [ created ]
+    keyword: '^(?:\/)?compile*'
+  pull_request_comment:          # 标准 PR 评论触发事件
+    types: [created]
+    branches: [ '*' ]
+    comments: [ '^(?:\/)?compile*' , 'sca-pr-scan' ]
+
+concurrency: # 并发控制（GitCode 原生语法）
+  enable: true
+  max: 3
+  exceed-action: QUEUE
+  preemption:
+    enable: true
+    events: [mr_id]
+
+permissions:
+  repository: read      # 主文件顶层只声明基础读权限
+  pr: read              # 供作业读取 PR 元数据（只读）
+
+env:
+  pr_id: ${{ atomgit.event.pull_request.number }}
+  branch: ${{ atomgit.event.pull_request.base.ref }}
+  default_branch: ${{ atomgit.event.repository.default_branch }}
+
+stages: # 阶段，不超过16个阶段，不超过256个job
+  stage0: # 流水线状态管理
+    name: 初始化阶段
+    select: selected_by_default
+    jobs:
+      associate_pr_comment:
+        name: associate_pr_comment
+        runs-on: [ self-hosted, os=euler, arch=arm64, type=pr, flavor=small ]
+        steps:
+          - name: associate pr comment
+            uses: associate-pr-comment
+      init_pipeline_status:
+        name: init_pipeline_status
+        runs-on: [ self-hosted, os=euler, arch=arm64, type=pr, flavor=small ]
+        steps:
+          - name: Set running label
+            uses: openlibing/pr-label-action@v1.0.0
+            with:
+              add_labels: ci-pipeline-running
+              remove_labels: ci-pipeline-passed,ci-pipeline-failed
+              token: ${{secrets.PR_LABEL_TOKEN}}
+
+  stage1: # 校验阶段
+    name: 校验阶段
+    select: selected_by_default
+    jobs:
+      Detect_file_changes: # 纯文档 PR 跳过 build/ut
+        name: Detect_file_changes
+        runs-on: ["ubuntu-latest", "x64", "slim"]
+        outputs:
+          need_build: ${{ steps.set-skip.outputs.need_build }}
+        steps:
+          - name: checkout
+            uses: checkout
+            with:
+              allow-unsafe-pr-checkout: true
+              ref: refs/merge-requests/${{ env.pr_id }}/merge
+              fetch-depth: 0
+          - name: Only_doc_commit
+            id: filter
+            uses: paths-changes-filter
+            with:
+              event-name: 'pull_request'
+              base: ${{ env.branch }}
+              repo: ${{ atomgit.repository }}
+              number: ${{ env.pr_id }}
+              list-files: json
+              predicate-quantifier: every
+              filters: |
+                changed:
+                  - '**'
+                doc-only:
+                  - '**/*.md'
+                  - '**/*.rst'
+                  - '**/*.log'
+                  - '**/*.png'
+                  - '**/*.jpg'
+                  - '**/*.doc'
+                  - '**/*.eddx'
+                  - '**/*.svg'
+          - name: set build skip flag
+            id: set-skip
+            run: |
+              echo "changed: ${{ steps.filter.outputs.changed_files }}"
+              echo "doc-only: ${{ steps.filter.outputs.doc-only }}"
+              if [ "${{ steps.filter.outputs.doc-only }}" = "true" ]; then
+                echo "need_build=no" >> "$ATOMGIT_OUTPUT"
+              else
+                echo "need_build=yes" >> "$ATOMGIT_OUTPUT"
+              fi
+
+      sca-pr:
+        name: sca-pr
+        runs-on: ["ubuntu-latest", "x64", "slim"]
+        permissions:
+          id-token: write     # 仅本作业需要 OIDC 令牌
+        steps:
+          - name: Run sca scan
+            uses: openlibing/sca-action/sca-pr-action@v1.0.0
+            with:
+              project-name: "boostkit"
+
+      antipoison-scan:
+        name: antipoison-scan
+        runs-on: ["ubuntu-latest", "x64", "slim"]
+        permissions:
+          id-token: write     # 仅本作业需要 OIDC 令牌
+        steps:
+          - name: Run malicious code scan
+            uses: openlibing/malicious-code-scan-action/malicious-code-pr-scan-action@v1.0.0
+            with:
+              project-name: "boostkit"
+
+      pre-commit:
+        name: pre-commit
+        runs-on: [ self-hosted, os=euler, arch=arm64, type=pr, flavor=small ]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/cloud_boostkit/openeuler_24.03_lts_sp3:pre-commit_arm_01
+        steps:
+          - name: Checkout
+            uses: checkout
+            with:
+              allow-unsafe-pr-checkout: true
+              ref: refs/merge-requests/${{ env.pr_id }}/merge
+          - name: install gitleaks
+            run: |
+              cd ${ATOMGIT_WORKSPACE}
+              wget -q "https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta-codecheck/gitleaks"
+              chmod +x gitleaks
+              cd -
+          - name: Run pre-commit
+            uses: openlibing/pre-commit-action@v1.0.0
+
+      build:
+        name: build
+        if: ${{ jobs.Detect_file_changes.outputs.need_build == 'yes' }}
+        needs: [ Detect_file_changes, sca-pr, antipoison-scan, pre-commit ]
+        uses: .gitcode/workflows/build_job.yml
+        with:
+          runs_on_flavor: "flavor=small"
+          docker_img: "swr.cn-north-4.myhuaweicloud.com/cloud_boostkit/openeuler22.03_lts_sp3:avx2ki_26.3.0.01"
+          pr_id: "${{ env.pr_id }}"
+          default_branch: "${{ env.default_branch }}"
+
+      gen_testdata:
+        name: gen_testdata
+        if: ${{ jobs.Detect_file_changes.outputs.need_build == 'yes' }}
+        # 生成 functest 随机输入数据（randtest 依赖 avx2ki 库，须在 ARM 侧运行）
+        # input_data 生成一次后两侧共用，经制品传递给 ut_x86 与 ut
+        needs: [ Detect_file_changes, build, sca-pr, antipoison-scan, pre-commit ]
+        uses: .gitcode/workflows/gen_testdata_job.yml
+        with:
+          runs_on_flavor: "flavor=large"
+          docker_img: "swr.cn-north-4.myhuaweicloud.com/cloud_boostkit/openeuler22.03_lts_sp3:avx2ki_26.3.0.01"
+          pr_id: "${{ env.pr_id }}"
+          default_branch: "${{ env.default_branch }}"
+
+      ut_x86:
+        name: ut_x86
+        if: ${{ jobs.Detect_file_changes.outputs.need_build == 'yes' }}
+        # 在 x86 容器内运行 functest 产出 x86 参考数据，unsupport 用例经 Intel SDE 模拟
+        needs: [ Detect_file_changes, gen_testdata, sca-pr, antipoison-scan, pre-commit ]
+        uses: .gitcode/workflows/ut_x86_job.yml
+        with:
+          runs_on_flavor: "flavor=large"
+          docker_img: "swr.cn-north-4.myhuaweicloud.com/cloud_boostkit/openeuler22.03_lts_sp3:avx2ki_x86"
+          pr_id: "${{ env.pr_id }}"
+          default_branch: "${{ env.default_branch }}"
+
+      ut:
+        name: ut
+        if: ${{ jobs.Detect_file_changes.outputs.need_build == 'yes' }}
+        # 保留门控与制品数据依赖：库文件（build）、随机输入（gen_testdata）、x86 参考数据（ut_x86）
+        needs: [ Detect_file_changes, build, gen_testdata, ut_x86, sca-pr, antipoison-scan, pre-commit ]
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          runs_on_flavor: "flavor=large"
+          docker_img: "swr.cn-north-4.myhuaweicloud.com/cloud_boostkit/openeuler22.03_lts_sp3:avx2ki_26.3.0.01"
+          pr_id: "${{ env.pr_id }}"
+          default_branch: "${{ env.default_branch }}"
+
+post:
+  jobs:
+    update_pipeline_status:
+      name: update_pipeline_status
+      runs-on: [ self-hosted, os=euler, arch=arm64, type=pr, flavor=small ]
+      steps:
+        - name: Set result label
+          uses: openlibing/pr-label-action@v1.0.0
+          with:
+            add_labels: ${{ pipeline.upstream_status == 'COMPLETED' && 'ci-pipeline-passed' || 'ci-pipeline-failed' }}
+            remove_labels: ci-pipeline-running,${{ pipeline.upstream_status == 'COMPLETED' && 'ci-pipeline-failed' || 'ci-pipeline-passed' }}
+            token: ${{secrets.PR_LABEL_TOKEN}}

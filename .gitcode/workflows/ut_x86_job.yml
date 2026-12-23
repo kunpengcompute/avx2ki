@@ -1,0 +1,59 @@
+name: UT x86 Job
+
+on:
+  workflow_call:
+    inputs:
+      runs_on_flavor:
+        required: true
+        type: string
+      docker_img:
+        required: true
+        type: string
+      pr_id:
+        required: true
+        type: string
+      default_branch:    # 默认分支（脚本回退 checkout 用）
+        required: true
+        type: string
+
+jobs:
+  JOB_UT_X86:
+    name: UT x86
+    select: selected_by_default
+    runs-on: [ self-hosted, os=euler, arch=x64, type=pr, "${{ inputs.runs_on_flavor }}" ]
+    container:
+      image: ${{ inputs.docker_img }}
+    steps:
+      - name: fast_checkout
+        identifier: fast_checkout
+        uses: checkout
+        with:
+          allow-unsafe-pr-checkout: true
+          ref: refs/merge-requests/${{ inputs.pr_id }}/merge
+      - name: checkout_default_scripts
+        uses: checkout
+        with:
+          ref: ${{ inputs.default_branch }}
+          path: base-scripts
+      - name: init_script
+        run: |-
+          for dir in .gitcode/scripts .gitcode/dockerfiles; do
+            mkdir -p "${dir}"
+            for src in "base-scripts/${dir}"/*; do
+              [ -f "${src}" ] || continue
+              cp -f "${src}" "${dir}/"
+            done
+          done
+      - name: download input data artifacts
+        uses: download-artifact
+        with:
+          name: avx2ki-input-data
+          path: test/avx2ki/functest/testdata/input_data/
+      - name: gen x86 data
+        run: sh .gitcode/scripts/ut_x86_ci.sh
+      - name: upload x86 data artifacts
+        uses: upload-artifact
+        with:
+          name: avx2ki-x86-data
+          path: test/avx2ki/functest/testdata/x86_data/
+          retention-days: 1
